@@ -7,7 +7,7 @@ out = Path('test-results')
 out.mkdir(exist_ok=True)
 name = out / 'Bayline-Mobile-Online.zip'
 with zipfile.ZipFile(name, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
-    for item in ['index.html','serve.mjs','rooms.mjs','src/fleet.js','Start Multiplayer.command',
+    for item in ['index.html','serve.mjs','rooms.mjs','src/fleet.js','Start Multiplayer.command','Start Internet Play.command',
                  'assets/CREDITS.txt','mobile/bayline-192.png','mobile/bayline-512.png',
                  'mobile/app.webmanifest','mobile/sw.js']:
         bundle.write(item)

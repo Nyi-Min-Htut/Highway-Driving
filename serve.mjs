@@ -1,4 +1,5 @@
 import { networkInterfaces } from 'node:os'
+import { randomBytes } from 'node:crypto'
 import { drive } from './rooms.mjs'
 import { createServer } from 'node:http'
 import { createGzip } from 'node:zlib'
@@ -46,6 +47,36 @@ server.listen(port, host, () => {
   console.log(
     'Bayline at http://' + (host === '0.0.0.0' ? '127.0.0.1' : host) + ':' + server.address().port
   )
+  if (process.argv.includes('--internet')) {
+    console.log('Room code  ' + randomBytes(5).toString('hex').toUpperCase())
+    const tunnel = spawn(
+      'ssh',
+      [
+        '-F',
+        '/dev/null',
+        '-T',
+        '-o',
+        'IdentitiesOnly=yes',
+        '-o',
+        'IdentityFile=none',
+        '-o',
+        'ExitOnForwardFailure=yes',
+        '-o',
+        'ServerAliveInterval=10',
+        '-R',
+        '80:127.0.0.1:' + server.address().port,
+        'nokey@localhost.run',
+      ],
+      { stdio: 'inherit' }
+    )
+    tunnel.on('error', (e) => console.error(e.message))
+    tunnel.on('close', () => {
+      console.log('Internet sharing ended.')
+      server.close()
+      server.closeAllConnections()
+    })
+    process.on('exit', () => tunnel.kill())
+  }
   if (host === '0.0.0.0')
     for (const net of Object.values(networkInterfaces()).flat()) {
       if (net.family === 'IPv4' && !net.internal)

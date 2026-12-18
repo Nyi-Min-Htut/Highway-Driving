@@ -49,6 +49,15 @@ Allow the first download to finish online. The app caches the game for offline p
 
 For hosting, use the combined mobile and multiplayer archive. Extract it on a single Node.js 20+ web service with HTTPS and run `npm start`. There are no runtime packages to install. The archive includes the server, built game, manifest, icons and offline worker.
 
+## Play from different locations
+
+On a Mac with Node 20 or newer, double-click **Start Internet Play.command**. This makes the game and room server public through [localhost.run](https://localhost.run/docs/) while the launcher runs. The service handles the connection. Anyone with the URL can access the game. Share it privately.
+
+1. Open the temporary HTTPS address printed by the tunnel. Leave Terminal open and the Mac awake.
+2. Choose **Free Drive**, enter the random room code from Terminal, choose a route and start.
+3. Send friends the full browser address including the part beginning with `#room=`. They open it, select **Free Drive** and start. Check for **2 online**.
+4. Press Control-C in Terminal to stop. If the free tunnel expires, restart and send the new link. Networks blocking SSH may require a public Node host instead.
+
 ## Multiplayer Free Drive
 
 1. On a Mac double-click **Start Multiplayer.command**. Alternatively, run `npm run multiplayer` in the game folder. The included build runs with Node.js 20 or newer. Keep the terminal open. This command also listens on the local network.

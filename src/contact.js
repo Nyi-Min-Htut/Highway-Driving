@@ -123,7 +123,7 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
     for (const [i, w] of wheels.entries()) {
       const u = w.compression
       w.spring = k * u
-      w.damper = damping * w.velocity * (w.velocity < 0 ? 1.18 : 0.89)
+      w.damper = damping * (1 + 0.12 * Math.max(0, 1 - speed)) * w.velocity * (w.velocity < 0 ? 1.18 : 0.89)
       const antiRoll = (u - wheels[i ^ 1].compression) * k * 0.26
       const limit = clamp(w.y - a.heave - a.roll * w.x - a.pitch * w.z, -0.28, 0.28) - u
       const force = Math.max(-rest, w.spring + w.damper + antiRoll + limit * 175000)

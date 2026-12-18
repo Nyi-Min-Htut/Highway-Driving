@@ -149,3 +149,17 @@ test('a short handbrake turn breaks traction and countersteering recovers it', (
     assert.ok(c.slip < 1 && Math.abs(c.turn) < 0.01, specs[id].name)
   }
 })
+
+test('fast steering changes direction and centers promptly at highway speed', () => {
+  for (const id of showroom) {
+    const s = setup(id)
+    const c = s.car
+    c.v = 32
+    run(s, 10, { right: true })
+    assert.ok(c.turn > 0.85 && c.yaw > 0.23, specs[id].name)
+    run(s, 12, { left: true })
+    assert.ok(c.turn < -0.8 && c.yaw < -0.14, specs[id].name)
+    run(s, 18)
+    assert.ok(Math.abs(c.turn) < 0.015 && Math.abs(c.yaw) < 0.04, specs[id].name)
+  }
+})

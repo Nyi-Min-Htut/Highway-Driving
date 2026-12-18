@@ -803,7 +803,7 @@ export class Game {
     c.turn = approach(
       c.turn,
       turn,
-      (turn ? (turn * c.turn < 0 ? 17 : 10) : 15) / Math.sqrt(m.weight || 1),
+      (turn ? (turn * c.turn < 0 ? 38 : 23) : 32) / Math.pow(m.weight || 1, 0.25),
       dt
     )
     c.reverseDelay = Math.max(0, c.reverseDelay - dt)
