@@ -1,0 +1,25 @@
+Bayline uses the following CC0 1.0 assets by tevy (https://tevy.dev).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Characters, v1
+https://tevy.dev/models/casual-walker (LOD0 and LOD1)
+https://tevy.dev/models/dog-walker (LOD1)
+https://tevy.dev/models/hiker (LOD1)
+https://tevy.dev/models/cyclist (LOD1)
+https://tevy.dev/models/road-worker (LOD1)
+
+Vehicles, LOD1 and LOD2, with textures removed for in-game materials
+https://tevy.dev/models/supercar (v2)
+https://tevy.dev/models/family-sedan (v1)
+https://tevy.dev/models/suv (v1)
+
+Materials and panoramas, v1
+https://tevy.dev/materials/asphalt
+https://tevy.dev/materials/worn-concrete
+https://tevy.dev/materials/lake-sand
+https://tevy.dev/skies/golden-hour
+https://tevy.dev/skies/moonlit-night
+
+Meshoptimizer decoder by Arseny Kapoulkine, MIT.
+Basis Universal transcoder by Binomial LLC, Apache 2.0.
+Both are distributed with Three.js. License texts follow.

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bayline — Caldera City</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="scene" aria-label="3D city"></canvas>
+
+<main id="hud" hidden>
+ <div id="damage"></div>
+ <button id="brief" data-do="map">
+  <span id="badge"><svg viewBox="0 0 24 24"><path d="M5 22V3m0 1c6-5 9 5 16 0v11c-7 5-10-5-16 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M6 4Q10 2 14 5T21 4V15Q17 17 13 15T6 15Z" fill="currentColor"/></svg></span>
+  <span><strong id="title"></strong><span id="instruction"></span></span>
+ </button>
+ <div id="stats"><div id="cash"></div><div id="stars"></div><div id="escape"></div></div>
+ <div id="target"><b id="meters"></b><svg viewBox="0 0 42 26"><path d="M3 3L21 15L39 3V11L21 24L3 11Z"/></svg></div>
+ <div id="event"><strong></strong><span></span></div><div id="race"></div>
+ <div id="nav">
+  <button data-do="map" id="radar" aria-label="Open city map"><canvas id="mini" width="448" height="448"></canvas></button>
+  <div id="health">
+   <svg viewBox="0 0 22 22"><path d="M11 20 2 11C-4 3 6-1 11 5 16-1 26 3 20 11Z"/></svg><div><i id="hp"></i></div>
+   <svg viewBox="0 0 22 22"><path d="M1 16V9L4 3H18L21 9V16H19V19H16V16H6V19H3V16ZM4 9H18L16 5H6ZM4 12V14H8V12ZM14 12V14H18V12Z" fill-rule="evenodd"/></svg><div><i id="condition"></i></div>
+  </div>
+  <div id="location"><strong id="street"></strong><span id="district"></span></div>
+ </div>
+ <div id="speed">
+  <div id="carname"></div>
+  <div id="dial"><b id="gear">N</b><span id="digits"></span><small>KM/H</small></div>
+  <div id="tach"></div><div id="nos"><svg viewBox="0 0 14 20"><path d="M8 0 1 12H6L5 20L14 7H9L11 0Z"/></svg><div><i></i></div></div>
+ </div>
+ <div id="reticle" hidden></div>
+ <div id="pistolHUD" hidden><span id="magazine"></span><small id="aimNote"></small></div>
+ <div id="hostiles"><i hidden></i><i hidden></i></div>
+ <button data-do="collection" id="fleetButton">CARS <kbd>L</kbd></button>
+ <div id="tourBar"><button data-do="tour" id="tourButton">FREE DRIVE · Y</button><button data-do="wipe" id="wipeButton" hidden></button></div><div id="prompt"></div>
+ <div id="guide"></div>
+ <button data-do="pause" id="pause" aria-label="Pause game">Ⅱ</button>
+ <div id="mobile">
+  <div id="sidearm"><button data-do="camera" id="touchView">VIEW</button><button id="touchGun" data-do="weapon">DRAW</button><button id="touchAim" data-do="aim">AIM</button><button id="touchShoot" data-do="fire">FIRE</button></div>
+  <div class="touchLeft"><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="brake" id="touchBrake">DRIFT</button></div>
+  <div class="touchRight"><button id="touchAction" data-do="interact">EXIT</button><button data-key="fast">⚡</button><button data-key="down">▼</button><button data-key="up">▲</button></div>
+ </div>
+ <div id="failed"></div>
+</main>
+<section id="collection" aria-label="Car collection" hidden>
+ <header><div><div class="kicker" id="edition"></div><h1 id="model"></h1><div id="layout"></div></div>
+ <button data-do="leaveCollection" id="leaveCollection" aria-label="Close collection">×</button></header>
+ <div id="ratings"><label>Top speed<span><i id="pace"></i></span></label><label>Acceleration<span><i id="launch"></i></span></label><label>Grip<span><i id="handling"></i></span></label></div>
+ <button class="switch" data-do="previousCar" id="previousCar" aria-label="Previous car">‹</button>
+ <button class="switch" data-do="nextCar" id="nextCar" aria-label="Next car">›</button>
+ <footer><div><div class="kicker">Paint</div><div id="finishes"></div></div>
+ <button data-do="chooseCar" id="chooseCar">Drive <kbd>Enter</kbd></button></footer>
+</section>
+<div id="overlay" hidden>
+ <div id="panel">
+ <header><div><div class="kicker">CALDERA CITY</div><div class="logo">BAY<span>LINE</span></div></div><button data-do="close" id="close">RESUME <kbd>Esc</kbd></button></header>
+ <div id="tourMenu" class="view" hidden>
+<section><div class="kicker">North circuit / Caldera</div><h1>Free Drive</h1>
+<p id="journey"></p>
+<label>Departure<select id="tourRoute"></select></label>
+<label>Vehicle<select id="tourCar"></select></label>
+<label>Start time<select id="tourHour"></select></label>
+<label>Weather<select id="tourSky"></select></label></section>
+<section><div class="kicker">Drive settings</div>
+<label>Traffic<select id="tourTraffic"></select></label>
+<label>Graphics<select id="tourQuality"></select></label>
+<label>Wipers<select id="tourWipe"></select></label>
+<label><input id="clean" type="checkbox"> Optional 2 km clean drive · $400</label>
+<div class="choices"><button data-do="depart" id="depart">Start drive</button><button data-do="applyTour" id="applyTour">Apply settings and resume</button><button data-do="jobs" id="returnCity">Return to city contracts</button></div>
+<p id="tourHelp"></p></section></div>
+<div id="pauseMenu" class="view" hidden>
+  <section><div class="kicker">PAUSED</div>
+   <h1 id="pauseTitle"></h1><p id="summary"></p>
+   <div class="choices">
+    <button data-do="tour">Free Drive <kbd>Y</kbd></button><button data-do="collection">Car collection <kbd>L</kbd></button>
+    <button data-do="map">City map <kbd>M</kbd></button>
+    <button data-do="ledger" id="blackLedger"></button>
+    <button data-do="jobs" id="jobs"></button>
+    <button data-do="recover">Roadside assist <kbd>R</kbd></button>
+    <button data-do="time" id="time"></button>
+    <button data-do="rain" id="rain"></button>
+    <button data-do="radio" id="radio"></button>
+    <button data-do="mute" id="mute"></button>
+   </div>
+  </section>
+  <section><div class="kicker">HOW TO PLAY</div><h1>Controls</h1>
+   <div id="controls"></div>
+   <p id="progress"></p>
+  </section>
+ </div>
+ <div id="mapMenu" class="view" hidden>
+  <canvas id="world" width="1200" height="1200"></canvas>
+  <section>
+   <div class="kicker">CITY MAP</div><h1 id="mapTitle"></h1>
+   <p id="mapDetails"></p>
+   <div id="legend"><span><b>⚑</b>Contract</span><span><b>◆</b>Waypoint</span><span><b>G</b>Garage</span><span><b>$</b>Stash</span><span><b>▲</b>Stunt jump</span></div>
+   <div class="choices"><button data-do="garageGPS">Find nearest garage</button><button data-do="clearGPS">Clear waypoint</button><button data-do="pause">Menu & controls</button></div>
+  </section>
+ </div>
+ <div id="garageMenu" class="view" hidden>
+  <section><div class="kicker">BAYLINE CUSTOMS</div><h1 id="garageTitle"></h1>
+   <p id="funds"></p><div class="choices">
+   <button data-do="fix" id="fix"></button>
+   <button data-do="engine" id="engine"></button>
+   <button data-do="armor" id="armor"></button>
+   </div><p id="purchase"></p>
+  </section>
+  <section><div class="kicker">RESPRAY  /  $150</div><h1>Paint shop</h1>
+   <div id="paints"></div>
+   <p>Choose a finish to apply it to this ride and your personal car. Upgrades apply to all cars.</p>
+  </section>
+ </div>
+ </div>
+</div>
+<div id="loading"><div class="logo">BAY<span>LINE</span></div><div id="loadStatus">LOADING CALDERA CITY</div></div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
