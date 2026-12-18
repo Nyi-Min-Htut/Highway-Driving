@@ -144,10 +144,6 @@ export function fire(s, eye, d) {
     hit.wait = 0.65
     p.confirm = s.time + 0.15
   }
-  if (s.ledger?.phase !== 'ambush' || hit?.dents) {
-    if (!s.heat) s.wanted(1)
-    else s.seen = Math.max(s.seen, 13)
-  }
   if (!p.ammo) reload(s)
 }
 
@@ -158,8 +154,8 @@ export function startLedger(s) {
     s.announce('Black Ledger', 'Job abandoned')
     return
   }
-  if (s.timer || s.heat) {
-    s.announce('Palm Club', 'Finish the race or evade the patrol first')
+  if (s.timer) {
+    s.announce('Palm Club', 'Finish the race first')
     return
   }
   s.ledger = { phase: 'ambush', previousGPS: s.gps }
@@ -204,7 +200,7 @@ export function ledgerObjective(s) {
     default:
       return {
         ...club,
-        text: !s.car ? 'Get in a car' : s.heat ? 'Lose the patrol' : 'Drive to the Palm Club',
+        text: !s.car ? 'Get in a car' : 'Drive to the Palm Club',
       }
   }
 }
@@ -260,10 +256,9 @@ export function updateLedger(s, dt) {
   } else if (phase === 'case') {
     if (!s.car && dist(p, caseSite) < 2.35) {
       s.ledger.phase = 'escape'
-      s.wanted(2)
-      s.announce('Ledger secured', 'Get in a car and lose the patrol', 'alert')
+      s.announce('Ledger secured', 'Drive back to the Palm Club', 'alert')
     }
-  } else if (!s.heat && s.car && dist(p, club) < 8.7) {
+  } else if (s.car && dist(p, club) < 8.7) {
     endLedger(s)
     s.save.money += 1850
     s.save.ledgerRuns = (s.save.ledgerRuns || 0) + 1

@@ -99,6 +99,19 @@ export function person(scene, art, index = -1) {
       q.copy(bone.quaternion)
       p.copy(bone.position)
     }
+    if (p.pose) {
+      const { guard = 0, strike = 0, recoil = 0, fall = 0 } = p.pose
+      bones.spine.rotateX(fall * 0.77 - recoil * 0.47)
+      bones.chest.rotateY(0.5 * strike - 0.4 * recoil)
+      bones.hips.position.y -= fall * 0.28
+      for (const side of ['L', 'R']) {
+        const hit = side === 'L' ? strike : 0
+        bones['upperarm_' + side].rotateX(guard * 0.97 + hit * 0.94)
+        bones['forearm_' + side].rotateX(guard * 1.87 * (1 - hit))
+        bones['calf_' + side].rotateX(-fall * 1.43)
+        bones['thigh_' + side].rotateX(fall * 0.74)
+      }
+    }
     const run = running * (1 - airborne)
     for (const joint of fingers) joint.rotateX(-(0.36 + run * 0.29) * (1 - wave.weight))
     bones.spine.rotateX(0.055 + 0.22 * run + 0.2 * airborne)

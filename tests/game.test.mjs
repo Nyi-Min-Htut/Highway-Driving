@@ -23,7 +23,7 @@ function moveTo(s, p) {
 }
 function solo(save = defaultSave()) {
   const s = new Game([], save)
-  s.cars = [s.home, ...s.patrol]
+  s.cars = [s.home]
   return s
 }
 test('the entire street network is connected and GPS follows streets', () => {
@@ -91,11 +91,6 @@ test('all six contracts have working gates and pay exactly once', () => {
         useDoor(s)
         useDoor(s)
         assert.equal(s.car, s.getaway)
-      } else if (p.action === 'escape') {
-        assert.ok(s.heat)
-        s.missions(0.01)
-        assert.equal(s.step, k)
-        s.heat = 0
       } else if (!s.car) {
         useDoor(s)
         moveTo(s, p)
@@ -152,7 +147,7 @@ test('collision damage, recovery and roadside assistance', () => {
   s.recover()
   assert.equal(s.car, s.home)
 })
-test('stealing a parked car starts a chase, escaping and arrest both work', () => {
+test('stealing a parked car keeps the streets police-free', () => {
   const s = new Game([])
   s.interact()
   advance(s, 1.9)
@@ -161,19 +156,9 @@ test('stealing a parked car starts a chase, escaping and arrest both work', () =
   s.interact()
   advance(s, 2.3)
   assert.equal(s.car, target)
-  assert.equal(s.heat, 1)
-  s.chase(0.1)
-  assert.ok(s.patrol[0].active)
-  s.seen = 0.001
-  s.chase(0.1)
-  assert.equal(s.heat, 0)
-  s.wanted(1)
-  Object.assign(s.patrol[0], { x: s.car.x + 3, z: s.car.z, v: 0, active: true })
-  for (let i = 0; i < 35; i++) s.chase(0.1)
-  assert.equal(s.message, 'Busted')
-  advance(s, 3)
-  assert.equal(s.heat, 0)
-  assert.equal(s.car, s.home)
+  assert.ok(!s.cars.some((c) => c.police))
+  advance(s, 4)
+  assert.equal(s.car, target)
 })
 test('garage upgrades, paint and stash funds persist without repeat payouts', () => {
   const s = solo()

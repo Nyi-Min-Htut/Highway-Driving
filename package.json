@@ -5,7 +5,10 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node build.mjs",
+    "multiplayer": "node serve.mjs --multiplayer",
     "preview": "node serve.mjs",
+    "test:mobile": "node build.mjs && node tests/mobile.mjs",
+    "test:online": "node build.mjs && node tests/online.mjs",
     "test:browser": "node build.mjs && node build.mjs --test && node tests/play.mjs",
     "start": "npm run build && node serve.mjs",
     "dev": "npm run build && node serve.mjs --watch"

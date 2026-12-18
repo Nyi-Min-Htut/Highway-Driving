@@ -1,24 +1,87 @@
 import { T, V, group, Batch, canvas, texture, lit } from './render.js'
 import { rng, clamp } from './streets.js'
 import { ribbon, spur, bridge, tunnel, stopAt, surface, length, region } from './tour.js'
+import { forest, hillside, verge } from './forest.js'
+import { plant, foliage } from './grove.js'
+import { defects, bumps, pools } from './contact.js'
 import { wetAsphalt } from './surfaces.js'
 
+// Average normals across the shared edges of the terrain grid. Keep hard
+// surfaces, signage and vegetation out of the smoothing pass.
+function smoothTerrain(batch) {
+  const { p, n, c } = batch,
+    shared = new Map(),
+    vertices = []
+  const normal = V(),
+    stone = new T.Color(0x948779),
+    paint = new T.Color()
+  for (let i = 0; i < p.length; i += 3) {
+    const key = p[i] + ',' + p[i + 1] + ',' + p[i + 2]
+    let v = shared.get(key)
+    if (!v) shared.set(key, (v = V()))
+    v.add(normal.fromArray(n, i))
+    vertices.push(v)
+  }
+  for (const v of shared.values()) v.normalize()
+  for (let i = 0; i < vertices.length; i++) {
+    const v = vertices[i]
+    v.toArray(n, i * 3)
+    paint
+      .fromArray(c, i * 3)
+      .lerp(stone, clamp((0.95 - Math.abs(v.y)) * 3.8, 0, 1))
+      .toArray(c, i * 3)
+  }
+}
 export function highway(scene, art, roadView) {
   const road = wetAsphalt(art, roadView, true)
   road.vertexColors = true
   road.color.set(0xffffff)
   const landscape = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91, side: T.DoubleSide })
+  const branches = foliage(),
+    updateForest = forest(scene, art)
+  let revision = 0
+  landscape.onBeforeCompile = (shader) => {
+    shader.uniforms.stone = { value: art['rock-scan'] }
+    shader.vertexShader =
+      'varying vec3 soil;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nsoil=position;')
+    shader.fragmentShader =
+      `varying vec3 soil;
+    uniform sampler2D stone;
+    float hashSoil(vec2 p){return fract(sin(dot(p,vec2(41.3,19.73)))*4545.47);}
+    float mottled(vec2 p){
+      vec2 q=floor(p),f=smoothstep(vec2(0.),vec2(1.),fract(p));
+      return mix(mix(hashSoil(q),hashSoil(q+vec2(1,0)),f.x),mix(hashSoil(q+vec2(0,1)),hashSoil(q+1.),f.x),f.y);
+    }
+    ` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      vec2 uvSoil=soil.xz+soil.y*vec2(.64,.38);
+      vec3 weights=abs(normalize(cross(dFdx(soil),dFdy(soil))));
+      weights*=weights;
+      vec3 rock=weights.x*texture2D(stone,soil.zy*.15).rgb+
+                weights.y*texture2D(stone,soil.xz*.17).rgb+
+                weights.z*texture2D(stone,soil.xy*.16).rgb;
+      diffuseColor.rgb*=mix(vec3(1.),clamp(rock*5.1,.32,1.9),.78);
+      diffuseColor.rgb*=.48+.47*mottled(uvSoil*.14)+.31*mottled(uvSoil*.83)+.22*mottled(uvSoil*6.);
+    `
+      )
+  }
   const sea = new T.MeshPhongMaterial({ color: 0x338d99, normalMap: art['asphalt-normal'], shininess: 90 })
   const labels = new Map(),
     cache = new Map()
   function section(start) {
     const root = group(scene),
       rand = rng(start + 11),
+      terrainBatch = new Batch(),
       ground = new Batch(),
+      leaf = new Batch(),
       detail = new Batch(),
       pave = new Batch(),
       glow = new Batch(),
       water = new Batch()
+    const trees = (root.userData.trees = [])
     function at(d, r, y = 0) {
       const p = ribbon(d, r)
       return V(p.x, p.y + y, p.z)
@@ -98,7 +161,42 @@ export function highway(scene, art, roadView) {
       const turf = snow ? 0xe4edf1 : sand ? 0xcb8b5b : coast ? 0xe9d090 : port ? 0x868477 : 0x63804a
       const pavement = loose ? (type === 'Dirt' ? 0xb07d55 : 0x998e7b) : snow ? 0xb3b8bd : 0x979ba2
       strip(pave, d, -9, 9, 0, pavement)
+      for (const [z, x] of pools)
+        if (z === d) {
+          const center = at(z, x, 0.016)
+          const rim = Array.from({ length: 26 }, (_, j) => {
+            const a = (j * 6.283) / 26,
+              r = 0.94 + rand() * 0.14
+            return at(z + 3.8 * r * Math.cos(a), x + 1.57 * r * Math.sin(a), 0.013)
+          })
+          for (let i = 0; i < 26; i++) pave.face(center, rim[(i + 1) % 26], rim[i], null, 0x293348)
+        }
       if (stop) for (const s of [-1, 1]) strip(pave, d, s < 0 ? -16 : 9, s < 0 ? -9 : 16, 0, 0x999999)
+      for (const [z, x, , size] of defects)
+        if (d === z) {
+          const center = at(z, x, 0.021)
+          const edge = Array.from({ length: 17 }, (_, i) => {
+            const a = (i * 6.283) / 17,
+              r = size * (0.78 + rand() * 0.4)
+            return at(z + r * Math.cos(a), x + r * Math.sin(a), 0.019)
+          })
+          for (let i = 0; i < 17; i++)
+            ground.face(center, edge[i], edge[(i + 1) % 17], null, i % 3 ? 0x211e1c : 0x302e2c)
+        }
+      for (const z of bumps)
+        if (z >= d && z < d + 5) {
+          for (let k = -8; k < 8; k++)
+            for (const side of [-1, 1]) {
+              const a = z + 0.78 * side
+              ground.face(
+                at(a, k, 0.013),
+                at(a, k + 1, 0.013),
+                at(z, k + 1, 0.069),
+                at(z, k, 0.069),
+                k % 2 ? 0xcc9a31 : 0x272729
+              )
+            }
+        }
       if (type !== 'Asphalt')
         for (let i = 0; i < 4; i++) {
           const x = rand() * 15 - 7.5
@@ -131,115 +229,123 @@ export function highway(scene, art, roadView) {
             if (s === 1 && u >= 6710 && u <= 7800 && x <= 37) return v
             if (coast && s === 1) v.y -= a * 0.34
             else if (!port) {
-              v.y +=
-                a *
-                (0.18 +
-                  0.29 * Math.sin(u / 113 + s * 2) +
-                  0.16 * Math.cos(u / 51 + x / 29) +
-                  0.08 * Math.sin(u / 13 + x)) *
-                (s > 0 ? 1 : -0.45)
+              const fade = clamp((Math.min(u, length - u) - 85) / 180, 0, 1)
+              v.y += hillside(art.kalaw, u, x, s) * fade
+              if (x > 40) {
+                // Keep the far slopes from folding into switchbacks.
+                const side = u < 5400 ? 0 : u > 6200 ? Math.PI : ((u - 5400) * Math.PI) / 800
+                const bend = at(u, 40 * s)
+                v.x = bend.x + s * (x - 40) * Math.cos(side)
+                v.z = bend.z + s * (x - 40) * Math.sin(side)
+              }
+              if (x < 22) v.y -= clamp((x - 9) * 0.45, 0, 1) * clamp((22 - x) * 0.2, 0, 1) * 0.32
               if (bore && x >= 18) v.y += 13
             }
             return v
           }
-          const bands = [8.8, 18, 25, 37, 55, 84, 132]
+          const bands = [
+            8.8, 9.3, 10, 11, 12, 14, 16, 18, 20, 22, 24, 27, 31, 35, 40, 46, 54, 63, 74, 88, 105, 126, 150,
+            180, 217, 260,
+          ]
           for (let j = 1; j < bands.length; j++) {
             const a = bands[j - 1],
               b = bands[j]
-            let pts = [terrain(d, a), terrain(d, b), terrain(d + 5, b), terrain(d + 5, a)]
-            if (s < 0) pts.reverse()
-            ground.face(...pts, turf)
-          }
-          if (d % 70 === 0 && !(coast && s > 0) && d > 190 && d < length - 180) {
-            const base = at(d, s * (177 + rand() * 125), -72),
-              height = 98 + rand() * 95
-            const peak = base.clone().add(V(rand() * 65 - 32, height, rand() * 45))
-            const ring = Array.from({ length: 15 }, (_, i) =>
-              base.clone().add(V(Math.cos(i * 0.419) * 143, 0, Math.sin(i * 0.419) * 143))
-            )
-            const ridge = ring.map((a) =>
-              a
-                .clone()
-                .lerp(peak, 0.49 + rand() * 0.31)
-                .add(V(rand() * 26 - 13, rand() * 33, rand() * 21 - 10))
-            )
-            for (let j = 0; j < 15; j++) {
-              const a = ring[j],
-                b = ring[(j + 1) % 15],
-                c = ridge[j],
-                e = ridge[(j + 1) % 15]
-              ground.face(a, c, e, b, sand ? 0x924d32 : 0x34594b)
-              ground.face(c, peak, e, null, snow ? 0xf6fcff : sand ? 0xcf8b61 : 0x558166)
+            const sub = b < 46 ? 2 : 1
+            for (let n = 0; n < sub; n++) {
+              const u = d + (5 * n) / sub,
+                v = u + 5 / sub
+              const pts = [terrain(u, a), terrain(u, b), terrain(v, b), terrain(v, a)]
+              const color =
+                b < 10
+                  ? 0x998c76
+                  : b > 84 && !snow && !sand && !coast && !port
+                    ? b > 145
+                      ? 0x455747
+                      : 0x435e40
+                    : turf
+              if (s < 0) pts.reverse()
+              terrainBatch.face(...pts, color)
             }
           }
-          if (d > 900 && d < 2020 && s > 0 && !stop) {
-            for (let n = 0; n < 7; n++) {
-              const r = 21 + n * 3.6
-              const a = terrain(d, r),
-                b = terrain(d + 5, r)
-              const w = terrain(d, r + 1.5),
-                v = terrain(d + 5, r + 1.5)
-              a.y += 0.76
-              b.y += 0.76
-              v.y += 0.43
-              w.y += 0.43
-              ground.face(a, w, v, b, n % 2 ? 0x94ab4c : 0x86a142)
-              ground.face(a, b, b.clone().add(V(0, -1.6, 0)), a.clone().add(V(0, -1.6, 0)), 0x3f6932)
+          if (d >= 1070 && d < 1370 && s < 0 && d % 15 === 0 && !stop) {
+            const x = -18,
+              h = 3.4 + (rand() < 0.5 ? 3 : 0)
+            box(detail, d, x, h / 2 - 0.6, 7, h + 1.2, 10, rand() < 0.5 ? 0xcbbd94 : 0xbda88c)
+            for (const side of [-1, 1]) {
+              const r = x + side * 4
+              const roof = [
+                at(d - 5.7, x, h + 1.65),
+                at(d - 5.7, r, h - 0.1),
+                at(d + 5.7, r, h - 0.1),
+                at(d + 5.7, x, h + 1.65),
+              ]
+              if (side < 0) roof.reverse()
+              ground.face(...roof, 0x984b31)
             }
-            if (d % 330 === 0) {
-              const p = terrain(d, 39)
-              for (let i = 0; i < 6; i++) {
-                const a = p.clone().add(V(0, i * 2, 0)),
-                  b = a.clone().add(V(0, 2, 0))
-                detail.rod(a, b, 9 - i * 1.3, 7.8 - i * 1.33, i % 2 ? 0xbd7922 : 0xf7cd56, 12, true)
+            for (let j = 1; j < h; j += 3)
+              for (const k of [-3, 0, 3]) {
+                box(detail, d + k, -14.47, j + 0.3, 0.12, 1.54, 1.64, 0x634234)
+                box(detail, d + k, -14.4, j + 0.3, 0.12, 1.28, 1.48, 0x344852)
+                box(detail, d + k, -14.33, j + 0.3, 0.05, 1.28, 0.055, 0xffdda4)
               }
-              detail.rod(p.clone().add(V(0, 12, 0)), p.clone().add(V(0, 26, 0)), 2, 0.04, 0xffbf35, 12)
-            }
+            box(detail, d, -14.4, 1, 0.21, 2, 1.18, 0x573622)
+            box(detail, d, -13.7, 2.49, 2, 0.12, 8.5, 0x495453)
+            for (const k of [-4, 4]) box(detail, d + k, -12.81, 1.2, 0.11, 2.55, 0.11, 0x76452b)
           }
-          if (!bore && !stop && !port && d > 40 && d < length - 40) {
-            for (let n = 0; n < 3; n++) {
-              const x = 13 + rand() * 24
-              if (sand || (coast && x > 20) || (d > 900 && d < 2020 && s > 0 && x > 18)) continue
-              const a = terrain(d + rand() * 5, x),
-                h = 3 + rand() * 8
-              const p = (t) => a.clone().add(V(0, t * h, 0))
-              detail.rod(p(-0.08), p(0.81), 0.24, 0.11, 0x61432e, 5)
-              if (coast) {
-                for (let k = 0; k < 9; k++) {
-                  const u = k * 0.698
-                  detail.rod(
-                    p(0.81),
-                    p(0.74 + rand() * 0.19).add(V(3 * Math.cos(u), 0, 3 * Math.sin(u))),
-                    0.7,
-                    0.04,
-                    0x538432,
-                    4
-                  )
-                }
-              } else {
-                const scale = 0.15 + 0.11 * rand()
-                for (let k = 0; k < 5; k++) {
-                  const base = 0.22 + k * 0.146,
-                    tip = p(base + 0.31),
-                    size = h * scale * (1 - k * 0.15)
-                  const leaves = Array.from({ length: 11 }, (_, j) => {
-                    const a = (j * 6.283) / 11 + k * 1.7,
-                      r = size * (0.63 + rand() * 0.57)
-                    return p(base + rand() * 0.135).add(V(Math.cos(a) * r, 0, Math.sin(a) * r))
-                  })
-                  for (let j = 0; j < 11; j++) {
-                    const a = leaves[j],
-                      b = leaves[(j + 1) % 11]
-                    detail.face(
-                      a,
-                      tip,
-                      b,
-                      null,
-                      snow && k >= 3 ? 0xdce3e6 : [0x223e2c, 0x2f5331, 0x375731, 0x436738, 0x607b46][k]
-                    )
-                  }
-                }
+          if (d > 900 && d < 2020 && s > 0 && !stop && d % 330 === 0) {
+            const p = terrain(d, 39)
+            for (let i = 0; i < 6; i++) {
+              const a = p.clone().add(V(0, i * 2, 0))
+              detail.rod(
+                a,
+                a.clone().add(V(0, 2, 0)),
+                9 - i * 1.3,
+                7.8 - i * 1.33,
+                i % 2 ? 0xbd7922 : 0xf7cd56,
+                12,
+                true
+              )
+            }
+            detail.rod(p.clone().add(V(0, 12, 0)), p.clone().add(V(0, 26, 0)), 2, 0.04, 0xffbf35, 12)
+          }
+          if (!bore && !stop && !port && d > 40 && d < length - 40 && !sand) {
+            const village = s < 0 && d >= 1060 && d < 1380
+            const scatter = rng(123 + Math.floor(d * 37) + s * 1701)
+            for (let n = 0; n < 3 && !village; n++) {
+              if ((coast && s > 0) || scatter() < (n === 0 ? 0.11 : 0.39)) continue
+              const x = n === 0 ? 14 + scatter() * 7 : n === 1 ? 22 + scatter() * 18 : 43 + scatter() * 64
+              const u = d + scatter() * 5
+              if (coast && n === 0) {
+                plant(detail, leaf, terrain(u, x), 7 + scatter() * 6, scatter, false, true)
+                continue
               }
+              const species = snow ? 'pine' : scatter() < 0.53 + 0.28 * Math.sin(d / 62) ? 'birch' : 'oak'
+              const h = (species === 'oak' ? 7 : 5) + scatter() * (snow ? 11 : 7)
+              trees.push({
+                p: terrain(u, x),
+                species,
+                h,
+                angle: scatter() * 6.283,
+                tilt: scatter() * 0.15 - 0.075,
+                shade: 0.68 + scatter() * 0.37,
+                width: 0.78 + scatter() * 0.37,
+                far: n === 2,
+                snow,
+              })
+            }
+            if (!snow && !coast) {
+              verge(ground, (u, x) => terrain(d + u, x), scatter)
+              for (let n = 0; n < 3; n++)
+                plant(
+                  detail,
+                  leaf,
+                  terrain(d + scatter() * 5, 10 + scatter() * 4),
+                  0.45 + scatter() ** 2 * 1.27,
+                  scatter,
+                  false,
+                  false,
+                  true
+                )
             }
           }
           if (port) {
@@ -257,7 +363,21 @@ export function highway(scene, art, roadView) {
           box(glow, d, s * 8.91, 1, 0.13, 0.2, 0.25, 0xffcc66)
         } else if (!stop && !(s === 1 && branch && branch < 15)) {
           const r = 8.9 * s
-          detail.rod(at(d, r, 0.72), at(d + 5, r, 0.72), 0.106, 0.106, span ? 0xb04431 : 0xa5aaac, 5)
+          const rail = [
+            [0, 0.5],
+            [-0.11, 0.57],
+            [-0.03, 0.65],
+            [-0.11, 0.73],
+            [0, 0.8],
+          ]
+          for (let k = 1; k < rail.length; k++) {
+            const a = rail[k - 1],
+              b = rail[k]
+            const point = (u, [x, y]) => at(u, r + s * x, y)
+            const edge = [point(d, a), point(d, b), point(d + 5, b), point(d + 5, a)]
+            if (s < 0) edge.reverse()
+            detail.face(...edge, span ? 0xb04431 : k % 2 ? 0x8a949b : 0xc1cbcf)
+          }
           box(detail, d, r, 0.37, 0.14, 0.74, 0.14, 0x666b71)
           if (d % 15 === 0) box(glow, d, r, 0.88, 0.17, 0.19, 0.16, 0xffbf45)
           if (span) {
@@ -308,13 +428,21 @@ export function highway(scene, art, roadView) {
     }
     const asphalt = pave.mesh(root, road, false)
     asphalt.layers.set(1)
+    if (leaf.i.length) leaf.mesh(root, branches, false)
+
+    smoothTerrain(terrainBatch)
+    terrainBatch.mesh(root, landscape, false)
     ground.mesh(root, landscape, false)
     detail.mesh(root)
     glow.mesh(root, lit, false, false)
     water.mesh(root, sea, false, false)
     return root
   }
-  return (trip, quality) => {
+  return (trip, quality, player, time, rain) => {
+    for (const mat of [branches]) {
+      mat.userData.breeze.value.set(player.x, player.z, time, rain)
+      mat.color.setScalar(1 - rain * 0.27)
+    }
     const center = Math.floor((trip?.place?.d ?? (trip?.citySide ? length - 1 : 0)) / 200) * 200
     const range = quality < 0.75 ? 1 : 2
     for (const [d, o] of cache) {
@@ -323,12 +451,20 @@ export function highway(scene, art, roadView) {
         scene.remove(o)
         o.traverse((m) => m.geometry?.dispose())
         cache.delete(d)
+        revision++
       }
     }
-    if (!trip) return
+    if (!trip) {
+      updateForest(cache, player, quality, time, rain, revision)
+      return
+    }
     for (let i = -range; i <= range; i++) {
       const d = center + i * 200
-      if (d >= 0 && d < length && !cache.has(d)) cache.set(d, section(d))
+      if (d >= 0 && d < length && !cache.has(d)) {
+        cache.set(d, section(d))
+        revision++
+      }
     }
+    updateForest(cache, player, quality, time, rain, revision + center + quality)
   }
 }

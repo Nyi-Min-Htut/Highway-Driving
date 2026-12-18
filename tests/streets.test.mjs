@@ -17,7 +17,7 @@ import {
 
 function empty() {
   const s = new Game([])
-  s.cars = [s.car, ...s.patrol]
+  s.cars = [s.car]
   s.people = []
   s.crossing = []
   return s
@@ -108,7 +108,7 @@ test('shots cannot pass through walls or cars, shooting prompts flight and a rel
   a.center = { x: a.x, z: a.z }
   fire(s, o, d)
   fire(s, o, d)
-  assert.ok(car.hp < 100 && s.heat)
+  assert.ok(car.hp < 100)
   assert.equal(p.ammo, magazine - 1)
   assert.ok(a.panic > 0)
   reload(s)
@@ -144,12 +144,10 @@ test('Black Ledger pauses the contract, checks the escape and pays once', () => 
   Object.assign(s.hero, { x: s.target.x, z: s.target.z })
   tick(s, 0.01)
   assert.equal(s.ledger.phase, 'escape')
-  assert.equal(s.heat, 2)
+  assert.ok(!s.heat)
   s.recover(true)
   Object.assign(s.car, club)
   tick(s, 0.01)
-  assert.equal(s.save.money, money)
-  s.heat = 0
   tick(s, 0.5)
   assert.equal(s.ledger, null)
   assert.equal(s.save.money, money + 1850)
@@ -157,7 +155,7 @@ test('Black Ledger pauses the contract, checks the escape and pays once', () => 
   assert.equal(s.step, 1)
   assert.deepEqual(s.gps, waypoint)
 })
-test('a timed race blocks the side job, and patrol recovery cleans up a failed ambush', () => {
+test('a timed race blocks the side job, and recovery cleans up a failed ambush', () => {
   const s = empty()
   s.timer = 5
   startLedger(s)

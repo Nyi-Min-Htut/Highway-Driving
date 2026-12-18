@@ -162,13 +162,13 @@ export function depart(s, opts) {
     !specs[opts.kind] ||
     (opts.kind === 17 && !(s.save.kmMeters >= 3000)) ||
     s.access ||
-    s.heat ||
     s.timer ||
     s.ledger ||
     s.resetTime
   )
     return false
   const { kind, d, dir } = opts
+  s.toastTime = 0
   s.running = false
   s.gps = null
   s.prepareJob()
@@ -248,7 +248,20 @@ export function logDrive(s, meters, dt) {
   t.meters += meters
   s.save.kmMeters += meters
   t.clean = s.hit ? 0 : t.clean + meters
-  c.energy = Math.max(0, (c.energy ?? 100) - meters * (0.0025 + 0.001 * c.throttle))
+  const model = specs[c.kind],
+    a = c.ride
+  if (a && (model.kWh || t.mood === 6)) {
+    // Wheel work in joules, with estimated accessory and conversion losses.
+    const work = meters * a.mass * a.drive
+    const battery = model.kWh
+    const regen =
+      battery && !c.boosting && !a.drive
+        ? Math.min(138000 * dt, meters * a.mass * (c.braking ? a.brake : 1.32)) * 0.73
+        : 0
+    const capacity = battery || (c.kind === 21 ? 40 : 65) * 8.9
+    const used = work / (battery ? 0.93 : 0.29) + dt * (battery ? 820 : c.rpm > 250 ? 5600 : 0) - regen
+    c.energy = clamp((c.energy ?? 100) - used / (36000 * capacity), 0, 100)
+  } else c.energy = Math.max(0, (c.energy ?? 100) - meters * (0.0025 + 0.001 * c.throttle))
   if (Math.floor(prev / 1000) !== Math.floor(s.save.kmMeters / 1000)) {
     s.save.money += 125
     s.store()

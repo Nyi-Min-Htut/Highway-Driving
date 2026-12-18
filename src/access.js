@@ -15,7 +15,7 @@ export const cabins = [
   [0.89, -0.765, 0.35, 0.34, 0.96, 0.417, 0.22, 2.54],
   [0.863, -0.624, 0.42, 0.31, 1, 0.47, 0.22, 2.1],
 ].map(([x, z, edge, sill, belt, hip, seat, length]) => ({ x, z, edge, sill, belt, hip, seat, length }))
-for (const { base, sx, sy, sz, cabinShift = 0 } of specs.slice(7)) {
+for (const { base, sx, sy, sz, length, cabinShift = 0 } of specs.slice(7)) {
   const m = cabins[base]
   cabins.push({
     ...m,
@@ -25,9 +25,24 @@ for (const { base, sx, sy, sz, cabinShift = 0 } of specs.slice(7)) {
     belt: m.belt * sy,
     seat: (m.seat + cabinShift) * sz,
     hip: m.hip * sy - (sy < 1 ? 0.045 : 0),
-    length: m.length * sz,
+    length: length ? length / 2 : m.length * sz,
   })
 }
+for (const [id, model] of specs.entries()) {
+  const m = cabins[id]
+  m.length = model.length / 2
+  if (model.door) Object.assign(m, model.door)
+}
+Object.assign(cabins[12], {
+  x: 0.803,
+  z: -0.779,
+  edge: 0.553,
+  sill: 0.29,
+  belt: 0.894,
+  hip: 0.409,
+  seat: 0.149,
+  driverX: 0.316,
+})
 const mix = (a, b, t) => a + (b - a) * t
 function ease(t, from, to) {
   const u = clamp((t - from) / (to - from), 0, 1)
@@ -40,7 +55,7 @@ export function doorTransform(car) {
   const u = car.door || 0
   const side = car.doorSide || -1
   const { base = car.kind, cabinShift = 0 } = specs[car.kind]
-  const { x, z } = cabins[base]
+  const { x, z } = cabins[specs[car.kind].asset ? car.kind : base]
   const scissor = car.kind === 0
   return {
     x: side * x,
@@ -54,10 +69,18 @@ export function doorTransform(car) {
 
 export function seated(car) {
   const m = cabins[car.kind]
+  const grips = {}
+  if (car.kind === 12)
+    for (const side of [-1, 1]) {
+      const a = car.turn * 1.25,
+        dx = -side * 0.17 * Math.cos(a),
+        dy = side * 0.17 * Math.sin(a)
+      grips[side] = { ...local(car, 0.312 + dx, -0.244 - 0.22 * dy), y: car.y + 0.752 + dy, weight: 1 }
+    }
   return {
-    ...local(car, -0.366, m.seat),
+    ...local(car, m.driverX ?? -0.366, m.seat),
     h: car.h,
-    pose: { seat: 1, hip: m.hip, steer: car.turn, roll: car.lean, base: car.y },
+    pose: { grips, seat: 1, hip: m.hip, steer: car.turn, roll: car.lean, base: car.y },
   }
 }
 
@@ -103,10 +126,10 @@ function plan(s, car, side, exit, clear) {
 export function beginAccess(s, car, clear) {
   const exit = !!s.car
   const driver = !exit && !car.parked
-  let side = -1
+  let side = specs[car.kind].rhd ? 1 : -1
   let route = plan(s, car, side, exit, clear)
   if (!route && !driver) {
-    side = 1
+    side = -side
     route = plan(s, car, side, exit, clear)
   }
   if (!route) {
@@ -210,7 +233,7 @@ function climb(p, a, u) {
   const { car, side } = a,
     m = cabins[car.kind]
   const slide = ease(u, 0.08, 0.92)
-  const x = mix(side * 1.38, -0.366, slide)
+  const x = mix(side * 1.38, m.driverX ?? -0.366, slide)
   const z = mix(m.edge - 0.02, m.seat, slide) - 0.23 * Math.sin(Math.PI * slide)
   const duck = pulse(u, 0, 0.38, 0.94)
   Object.assign(p, local(car, x, z), {
@@ -318,7 +341,7 @@ function releaseDriver(s, a) {
 function reachDoor(p, car, inside, weight) {
   if (weight <= 0) return
   const { base = car.kind, sx = 1, sy = 1, sz = 1 } = specs[car.kind]
-  const m = cabins[base],
+  const m = cabins[specs[car.kind].asset ? car.kind : base],
     side = car.doorSide
   const hinge = doorTransform(car)
   const x = inside ? -side * 0.14 : 0
@@ -351,7 +374,7 @@ export function updateAccess(s, dt) {
     t = (a.elapsed += dt)
   const crossed = (at) => prev < at && t >= at
   const start = driver ? 2.77 : 0.55
-  const end = start + (side === 1 ? 1.14 : 0.85)
+  const end = start + (side === (specs[car.kind].rhd ? 1 : -1) ? 0.85 : 1.14)
   const finish = end + 0.43
   if (crossed(0.145)) s.signal('latch')
   car.door = ease(t, 0.14, 0.59) * (1 - ease(t, end - 0.02, finish - 0.045))
@@ -370,7 +393,6 @@ export function updateAccess(s, dt) {
     if (crossed(2.12)) {
       s.signal('scuffle')
       s.hit = 0.1
-      s.wanted(1)
     }
     if (crossed(2.81)) s.signal('land')
     a.stage = t < 0.61 ? 'open' : t < 1.64 ? 'resist' : t < start ? 'pull' : 'enter'
@@ -409,8 +431,7 @@ export function updateAccess(s, dt) {
     car.indicator = 0
     if (!car.owned) {
       car.owned = true
-      if (!driver) s.wanted(1)
-      s.announce('Car taken', a.caller ? 'A witness called the patrol' : 'Lose the patrol', 'ignition', 2.4)
+      s.announce('Car taken', 'Ready to drive', 'ignition', 2.4)
     } else s.signal('ignition')
   }
   interruptAccess(s)

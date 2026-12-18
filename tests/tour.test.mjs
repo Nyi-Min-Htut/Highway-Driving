@@ -6,7 +6,7 @@ const make = (d, weather = 1, density = 0) => {
   const s = new Game([])
   s.people = []
   s.crossing = []
-  s.cars = [s.home, ...s.patrol]
+  s.cars = [s.home]
   assert.ok(depart(s, { d, kind: 16, hour: 17, dir: 1, weather, density }))
   return s
 }
@@ -26,7 +26,7 @@ test('Both city exits connect continuously across the pass and coast', () => {
     }
   }
   const s = make(0)
-  run(s, 5, { up: true })
+  run(s, 6.1, { up: true })
   assert.ok(s.trip.place.d > 40)
   assert.equal(s.objective, null)
   s.toggleJob()

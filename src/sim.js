@@ -1,3 +1,5 @@
+import { release, fightStep } from './melee.js'
+import { contacts } from './contact.js'
 import {
   locate,
   ribbon,
@@ -303,12 +305,6 @@ function spawnTraffic(s) {
     Object.assign(cab, { curb: true, parked: false })
     s.cars.push(cab)
   }
-  for (let i = 0; i < 5; i++) {
-    const c = createCar(0, 0, 0, 3, 0x1e283e)
-    Object.assign(c, { police: true, active: false, parked: false })
-    s.cars.push(c)
-    s.patrol.push(c)
-  }
 }
 function pedestrians() {
   const people = []
@@ -417,7 +413,6 @@ export class Game {
     this.car.personal = true
     this.home = this.car
     this.cars = [this.car]
-    this.patrol = []
     spawnTraffic(this)
     this.access = null
     for (const [i, c] of this.cars.entries()) if (!c.parked) c.driver = { look: i + 1 }
@@ -434,9 +429,6 @@ export class Game {
     this.elapsed = 0
     this.cooldown = 0
     this.toastTime = 0
-    this.heat = 0
-    this.seen = 0
-    this.busted = 0
     this.boost = 100
     this.running = true
     this.gps = null
@@ -470,7 +462,7 @@ export class Game {
     let nearest = null,
       d = 4.5
     for (const c of this.cars)
-      if (c.active && !c.police && c.kind < 18 && Math.abs(c.v) < 3.4 && dist(this.hero, c) < d) {
+      if (c.active && ![18, 19].includes(c.kind) && Math.abs(c.v) < 3.4 && dist(this.hero, c) < d) {
         d = dist(this.hero, c)
         nearest = c
       }
@@ -547,7 +539,7 @@ export class Game {
     if (this.access) return
     if (this.car) {
       for (const c of this.cars) {
-        if (c === this.car || c.parked || c.curb || !c.active || c.police) continue
+        if (c === this.car || c.parked || c.curb || !c.active) continue
         const { forward, right } = rampLocal(this.car, c)
         if (
           forward > 3 &&
@@ -600,6 +592,7 @@ export class Game {
       return
     }
     if (this.hero.jump > 0.1 && !this.car) return
+    release(this)
     beginAccess(this, car, (q) => this.land(q) && !resolve({ ...q }, 0.34, this.solids))
   }
   chooseCar(kind, color) {
@@ -607,7 +600,6 @@ export class Game {
       !showroom.includes(kind) ||
       (kind === 17 && !(this.save.kmMeters >= 3000)) ||
       this.access ||
-      this.heat ||
       this.resetTime ||
       this.car !== this.home ||
       this.timer ||
@@ -618,6 +610,7 @@ export class Game {
     const c = this.car
     const changed = kind !== c.kind
     if (changed) {
+      c.energy = 100
       resetDrive(c)
       // Keep health and deformation on the personal car through a model change.
       c.dir = c.h
@@ -682,11 +675,6 @@ export class Game {
     }
     this.navigation()
   }
-  wanted(n) {
-    this.heat = clamp(this.heat + n, 1, 5)
-    this.seen = 12 + this.heat * 2
-    this.signal('alert')
-  }
   fail(reason) {
     this.resetTime = 2.5
     this.message = reason
@@ -696,9 +684,6 @@ export class Game {
     interruptAccess(this)
     this.save.money = Math.max(0, this.save.money - 150)
     this.store()
-    this.heat = 0
-    this.busted = 0
-    this.seen = 0
     this.collision = null
     this.hero.hp = 100
     this.car = this.home
@@ -718,7 +703,6 @@ export class Game {
       lean: 0,
       suspension: 0,
     })
-    for (const c of this.patrol) c.active = false
     this.prepareJob()
     this.signal('camera')
     this.announce('Back on Ocean Drive', 'Recovery fee  •  $150')
@@ -763,7 +747,6 @@ export class Game {
         c.dir = angle(c.dir + clamp(((x - c.x) * nz - (z - c.z) * nx) * speed * 0.005, -0.33, 0.33))
       }
       if (speed > 21) this.hero.hp = Math.max(0, this.hero.hp - (speed - 20) * 0.43)
-      if (crime && speed > 9) this.wanted(1)
       if (this.car.hp <= 0 || this.hero.hp <= 0) this.fail('Wrecked')
     }
   }
@@ -817,19 +800,52 @@ export class Game {
     const oldSpeed = c.v
     const turn = Number(!!k.right) - Number(!!k.left),
       gas = Number(!!k.up) - Number(!!k.down)
-    c.turn = approach(c.turn, turn, (turn ? 5.9 : 9) / Math.sqrt(m.weight || 1), dt)
+    c.turn = approach(
+      c.turn,
+      turn,
+      (turn ? (turn * c.turn < 0 ? 17 : 10) : 15) / Math.sqrt(m.weight || 1),
+      dt
+    )
     c.reverseDelay = Math.max(0, c.reverseDelay - dt)
     if (!gas) c.reverseDelay = 0
     const braking = gas * c.v < 0 || c.reverseDelay > 0
     c.braking = k.brake || braking
     c.throttle = approach(c.throttle, gas && !c.braking ? 1 : 0, 12, dt)
-    c.boosting = !!(k.fast && gas > 0 && c.v > 6 && this.boost > 0 && !k.brake)
+    c.boosting = !!(this.trip?.mood !== 6 && k.fast && gas > 0 && c.v > 6 && this.boost > 0 && !k.brake)
     this.boost = clamp(this.boost + dt * (c.boosting ? -29 : k.fast ? 0 : 7.4), 0, 100)
     const condition = (1 - 0.44 * clamp(1 - c.hp / 61, 0, 1)) * (1 - 0.19 * c.axle)
     const speed = m.speed * (1 + this.save.engine * 0.085) * condition
     const boost = c.boosting ? 1.33 : 1
+    const tour = this.trip,
+      road = tour && locate(c),
+      type = onSpur(road) ? 'Gravel' : road ? surface(road.d) : 'Asphalt'
+    const loose = type === 'Gravel' || type === 'Dirt'
+    c.physical = !!tour
+    c.manual = tour?.mood === 6
     transmission(c, dt, speed, gas)
-    if (braking) {
+    const a = contacts(c, road, dt, this.rain, gas, braking, !!k.brake, tour?.mood === 2)
+    if (m.engine?.includes('Turbo')) {
+      const load = c.throttle * clamp((c.rpm - 1550) / 2500, 0, 1)
+      c.pressure = approach(c.pressure, load, load > c.pressure ? 3.1 : 8, dt)
+    }
+    if (tour) {
+      if (braking || k.brake) {
+        c.v = Math.sign(c.v) * Math.max(0, v - (a.brake + a.drag) * dt)
+        if (!c.v && oldSpeed) c.reverseDelay = 0.19
+      } else if (gas) {
+        const torque = m.engine?.includes('Turbo') ? 0.68 + 0.32 * c.pressure : 1
+        const limited = c.manual && m.gearbox === '6MT' && c.rpm > m.redline - 80
+        c.v +=
+          dt *
+          gas *
+          ((limited ? 0 : a.drive * condition * torque * boost * (1 + this.save.engine * 0.05)) - a.drag)
+      } else c.v = Math.sign(c.v) * Math.max(0, v - dt * (a.drag + (m.kWh ? 1.32 : 0.62)))
+      c.v = Math.min(speed * boost, c.v)
+      if (a.bump > 1.04 && !(c.clunk > this.time)) {
+        c.clunk = this.time + 0.22
+        this.signal('suspension')
+      }
+    } else if (braking) {
       const force = (26 * (1 - 0.31 * this.rain)) / Math.sqrt(m.weight || 1)
       c.v = Math.sign(c.v) * Math.max(0, v - force * dt)
       if (!c.v && oldSpeed) c.reverseDelay = 0.19
@@ -847,11 +863,10 @@ export class Game {
         Math.max(0.14, 1 - (v / (speed * boost)) ** 2)
       c.v += dt * gas * force
     } else c.v = Math.sign(c.v) * Math.max(0, v - dt * (2.15 + 0.062 * v))
-    if (k.brake) c.v = Math.sign(c.v) * Math.max(0, Math.abs(c.v) - dt * 16.7 * (1 - 0.24 * this.rain))
-    const tour = this.trip,
-      road = tour && locate(c),
-      type = onSpur(road) ? 'Gravel' : road ? surface(road.d) : 'Asphalt'
-    const loose = type === 'Gravel' || type === 'Dirt'
+    if (!tour && k.brake)
+      c.v =
+        Math.sign(c.v) *
+        Math.max(0, Math.abs(c.v) - dt * (turn && v > 6 ? 5 : 16.7) * (1 - 0.24 * this.rain))
     if (road) {
       c.v -= dt * 9.81 * Math.sin(road.grade) * Math.cos(c.dir - road.h)
       if ((!gas && v < 0.3) || (k.brake && v < 0.4)) c.v = 0
@@ -919,19 +934,19 @@ export class Game {
         const normalSpeed = (speed, dir) =>
           speed * (Math.sin(dir) * contact.nx - Math.cos(dir) * contact.nz)
         const rel = normalSpeed(c.v, c.dir) - normalSpeed(other.v, other.h)
-        this.impact(rel, !other.police, contact, other)
+        this.impact(rel, true, contact, other)
         if (rel > 0) {
-          if (!other.parked && !other.police) {
+          if (!other.parked) {
             other.wait = 0.54
             other.v *= 0.42
           }
-          c.v *= other.police ? 0.81 : 0.4
+          c.v *= 0.4
         }
         if ((!lane && !isLand(c)) || resolveCar(c, nearby)) Object.assign(c, old)
       }
     }
     if (lane) {
-      c.y = lane.y + 0.017 + (type === 'Asphalt' ? 0 : 0.018 * Math.sin(4 * lane.d))
+      c.y = lane.y + 0.009
       c.pitch = lane.grade * Math.cos(c.h - lane.h)
     } else this.stunts(c, dt)
     if (tour) logDrive(this, Math.min(dist(old, c), Math.abs(oldSpeed) * dt + 0.01), dt)
@@ -974,63 +989,6 @@ export class Game {
     if (p.jump > 0 && p.jump + p.vy * dt <= 0) this.signal('land')
     p.jump = Math.max(0, p.jump + p.vy * dt)
   }
-  chase(dt) {
-    const p = this.player
-    let near = Infinity
-    for (let i = 0; i < this.patrol.length; i++) {
-      const c = this.patrol[i]
-      if (i >= this.heat) {
-        c.active = false
-        continue
-      }
-      if (!c.active) {
-        repair(c)
-        c.shove = null
-        const a = nearestNode(p),
-          b = a.links[i % a.links.length],
-          h = heading(b, a)
-        Object.assign(c, offset(b, h, 2 + Math.floor(i / 3) * 4, 10 + i * 4), {
-          h,
-          v: 12,
-          active: true,
-          nav: 0,
-          path: [],
-        })
-      }
-      const d = dist(c, p)
-      near = Math.min(near, d)
-      if (c.nav <= 0) {
-        c.nav = 0.51
-        c.path = route(c, p)
-          .slice(1)
-          .filter((q) => dist(q, c) > 5)
-      }
-      c.nav -= dt
-      if (c.path.length && dist(c, c.path[0]) < 6) c.path.shift()
-      const goal = d < 25 ? p : c.path[0] || p,
-        delta = angle(heading(c, goal) - c.h)
-      c.h = angle(c.h + clamp(delta, -dt * 2.47, dt * 2.47))
-      const speed = d < 4 ? 0 : Math.abs(delta) > 1 ? 9 : Math.min(22 + this.heat * 3, d * 1.34)
-      c.v = approach(c.v, speed, 2.55, dt)
-      const q = offset(c, c.h, 0, c.v * dt)
-      if (isLand(q)) Object.assign(c, q)
-      if (resolveCar(c, this.solids)) c.nav = 0
-    }
-    if (!this.heat) return
-    this.seen -= dt * (near > 36 ? 1 : near > 15 ? 0.46 : 0.13)
-    if (this.seen <= 0) {
-      this.heat = 0
-      this.busted = 0
-      this.announce('Patrol evaded', 'The streets are clear', 'cash')
-    } else {
-      this.busted = clamp(
-        this.busted + (near < 6.5 && (!this.car || Math.abs(p.v) < 3) ? dt : -dt * 1.6),
-        0,
-        3.2
-      )
-      if (this.busted >= 3.2) this.fail('Busted')
-    }
-  }
   missions(dt) {
     const p = this.player
     for (let i = 0; i < drops.length; i++) {
@@ -1062,8 +1020,6 @@ export class Game {
     if (dist(p, target) > (target.action === 'walk' ? 3.8 : 9.3)) return
     if (target.action === 'walk' ? this.car : !this.car) return
     if (target.action === 'swap' && this.car !== this.getaway) return
-    if (target.action === 'escape' && this.heat) return
-    if (target.action === 'swap') this.wanted(this.save.job % jobs.length === 2 ? 2 : 3)
     if (this.step === this.job.steps.length - 1) {
       const j = this.job
       this.save.money += j.fee
@@ -1087,14 +1043,14 @@ export class Game {
       if (this.job.time) {
         this.signal('note')
         if (this.step === 1) this.announce('Go!', 'Beat the clock')
-      } else this.announce(this.objective.text, this.heat ? 'Patrol in pursuit' : this.job.name)
+      } else this.announce(this.objective.text, this.job.name)
     }
   }
   elapsedResult(j) {
     return 'Best ' + this.save.best[j.name].toFixed(1) + 's'
   }
   purchase(type, value) {
-    if (!this.garage || this.heat || !this.car) return
+    if (!this.garage || !this.car) return
     const s = this.save,
       car = this.car
     const price = { paint: 150, fix: 200, engine: 600 + s.engine * 450, armor: 500 + s.armor * 450 }[type]
@@ -1137,15 +1093,16 @@ export class Game {
     if (this.access) updateAccess(this, dt)
     else if (this.car) this.drive(dt, k)
     else this.walk(dt, k, view)
+    fightStep(this, dt, resolve)
     if (this.trip) highwayTraffic(this, dt, createCar)
     for (const c of this.cars) {
       if (!c.active) continue
       if (c.shove) slide(c, dt, this.solids)
-      if (!c.roadAI && !c.police && !c.parked && !c.curb && c !== this.access?.car)
-        updateTraffic(c, dt, this)
+      if (!c.roadAI && !c.parked && !c.curb && c !== this.access?.car) updateTraffic(c, dt, this)
     }
     updateLedger(this, dt)
     for (const a of this.people) {
+      if (this.fight?.target === a) continue
       const distance = dist(this.player, a)
       if (a.escapePath?.length && a.panic > this.time) {
         const q = offset(a, heading(a, a.escapePath[0]), 0, 4.2 * dt)
@@ -1232,11 +1189,9 @@ export class Game {
       a.h = angle(a.h + angle(goal - a.h) * (1 - Math.exp(-6 * dt)))
       a.cycle += (stride * 2 * Math.PI) / Math.max(1.37, a.speed * 0.59)
     }
-    this.chase(dt)
     for (const c of this.cars)
       if (c.active && c.v && c.wait <= 0) {
-        const { base = c.kind, sy = 1 } = specs[c.kind]
-        const radius = (base === 1 || c.police ? 0.334 : 0.35) * sy
+        const radius = specs[c.kind].radius
         c.wheelAngle = angle(c.wheelAngle - (c.v * dt) / radius)
       }
     if (!this.resetTime) this.missions(dt)

@@ -25,12 +25,18 @@ export function collection(game) {
       String(index + 1).padStart(2, '0') + '   /   ' + showroom.length + '     •     ' + series
     element('model').textContent = name
     element('layout').textContent = drive + '   /   ' + engine
+    const m = specs[kind]
+    element('sizeLine').textContent =
+      [m.length, m.width, m.height].map((v) => Math.round(v * 1000)).join(' × ') +
+      ' mm   ·   ' +
+      Math.round(m.wheelbase * 1000) +
+      ' mm wheelbase'
     for (const [id, v] of [
       ['pace', speed / 67],
       ['launch', accel / 16.6],
       ['handling', grip / 9.2],
     ])
-      element(id).style.width = 100 * v + '%'
+      element(id).style.width = Math.min(100, 100 * v) + '%'
     element('finishes').replaceChildren(
       ...[...new Set([paint, ...colors])].map((value) => {
         const el = document.createElement('button')
@@ -62,10 +68,10 @@ export function collection(game) {
         game.announce('Personal collection', 'Press R on foot to call your own car')
         return false
       }
-      if (game.timer || game.heat || Math.abs(game.car.v) > 0.8 || game.car.air || game.access) {
+      if (game.timer || Math.abs(game.car.v) > 0.8 || game.car.air || game.access) {
         game.announce(
           'Collection unavailable',
-          game.heat ? 'Lose the patrol first' : game.timer ? 'Finish the race first' : 'Stop to change cars'
+          game.timer ? 'Finish the race first' : 'Stop to change cars'
         )
         return false
       }

@@ -169,7 +169,7 @@ function drawMap(s, h, big) {
     for (const car of s.cars)
       if (car.parked && car.active && (dist(p, car) < 80 || car === s.home)) symbol(car, '#fefefe', 'P')
   }
-  for (const c1 of s.patrol) if (c1.active) symbol(c1, s.time % 1 > 0.5 ? '#61a8ff' : '#ff5a6d', '!')
+  for (const peer of s.peers || []) symbol(peer, '#65ffea', String(peer.id), true)
   for (const a of s.rivals) if (!a.down) symbol(a, '#ff6149', '!')
   if (dest) symbol(dest, col, s.gps ? '◆' : '⚑', true)
   c.save()
@@ -236,12 +236,6 @@ export function setupUI() {
           '</span></div>'
       )
       .join('')
-  )
-  html(
-    'stars',
-    '<svg viewBox="0 0 26 26"><path d="M13 1.4 16.6 9.1 25 10.1 18.8 16 20.4 24.3 13 20.2 5.6 24.3 7.2 16 1 10.1 9.4 9.1Z"/></svg>'.repeat(
-      5
-    )
   )
   html('tach', '<i></i>'.repeat(18))
   const names = ['Vermilion', 'Lagoon', 'Citrus', 'Cobalt', 'Frost', 'Iris', 'Rose', 'Carbon']
@@ -359,22 +353,12 @@ export function updateHUD(s, camera, view, showKeys) {
   put('title', waypoint ? 'Waypoint' : s.ledger ? 'Black Ledger' : free ? 'Free roam' : s.job.name)
   put('instruction', waypoint ? 'Follow the purple route' : free ? 'Explore Caldera City' : t.text)
   html('cash', '<b>$</b>' + s.save.money.toLocaleString('en-US'))
-  $('stars').hidden = !s.heat
-  for (let i = 0; i < 5; i++) $('stars').children[i].classList.toggle('on', s.heat > i)
-  put(
-    'escape',
-    s.heat
-      ? s.busted > 0.1
-        ? 'BUSTED IN ' + (3.2 - s.busted).toFixed(1) + 's'
-        : 'IN PURSUIT  /  ' + Math.ceil(s.seen) + 's'
-      : ''
-  )
   $('damage').style.opacity = String(s.hit * 1.46)
   put('street', street(p))
   put('district', district(p))
   $('hp').style.width = s.hero.hp + '%'
   $('condition').style.width = (c || s.home).hp + '%'
-  $('fleetButton').hidden = c !== s.home || !!s.heat || !!s.timer || !!s.access || Math.abs(c?.v) > 0.8
+  $('fleetButton').hidden = c !== s.home || !!s.timer || !!s.access || Math.abs(c?.v) > 0.8
   $('speed').hidden = !c
   if (c) {
     const v = Math.round(Math.abs(c.v) * 3.6),
@@ -393,11 +377,11 @@ export function updateHUD(s, camera, view, showKeys) {
         ? 'N'
         : c.v < 0
           ? 'R'
-          : specs[c.kind].engine === 'Electric'
+          : specs[c.kind].engine === 'Electric' || specs[c.kind].gearbox?.includes('CVT')
             ? 'D'
             : String(Math.max(1, c.gear))
     )
-    const rpm = Math.round((18 * c.rpm) / 8200)
+    const rpm = Math.round((18 * c.rpm) / (specs[c.kind].redline || 8200))
     for (let i = 0; i < 18; i++) $('tach').children[i].classList.toggle('lit', i < rpm)
     $('nos').lastElementChild.firstElementChild.style.width = s.boost + '%'
   }
@@ -439,7 +423,7 @@ export function updateHUD(s, camera, view, showKeys) {
           : ''
     : armed
       ? ''
-      : s.garage && !s.heat
+      : s.garage
         ? key('Open garage', 'G')
         : !c && s.nearby
           ? key((car.parked ? 'Enter ' : 'Take ') + modelName(car.kind), 'F')
@@ -457,7 +441,7 @@ export function updateHUD(s, camera, view, showKeys) {
       [c ? 'Exit car' : 'Enter car', 'F'],
       ['Map', 'M'],
       ['Menu', 'Esc'],
-      [c ? 'Black Ledger' : 'Pistol', c ? 'K' : 'E'],
+      s.trip && c ? ['Wipers', 'O'] : [c ? 'Black Ledger' : 'Pistol', c ? 'K' : 'E'],
     ]
       .map(([a, b]) => '<span><kbd>' + b + '</kbd>' + a + '</span>')
       .join('')

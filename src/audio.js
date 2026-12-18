@@ -1,5 +1,5 @@
 import { specs } from './fleet.js'
-// All effects and both radio loops are synthesized locally.
+// Synthesized layers plus a bundled CC0 combustion recording.
 export class AudioMix {
   constructor() {
     this.muted = false
@@ -17,16 +17,30 @@ export class AudioMix {
       this.master = ctx.createGain()
       this.master.gain.value = 0.42
       this.master.connect(ctx.destination)
+      const data = Uint8Array.from(atob(BAYLINE_FILES['engine.mp3']), (ch) => ch.charCodeAt(0))
+      ctx
+        .decodeAudioData(data.buffer)
+        .then((buffer) => {
+          const source = ctx.createBufferSource(),
+            g = ctx.createGain()
+          source.buffer = buffer
+          source.loop = true
+          g.gain.value = 0
+          source.connect(g).connect(this.master)
+          source.start()
+          this.bed = { source, g }
+        })
+        .catch(() => console.warn('Engine recording unavailable, using oscillator mix'))
       this.motor = this.osc(41, 'sawtooth', 0)
       this.cylinders = this.osc(110, 'triangle', 0)
       this.traffic = this.osc(55, 'triangle', 0)
       this.sub = this.osc(39, 'triangle', 0)
-      this.siren = this.osc(640, 'sine', 0)
       const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
         d = noise.getChannelData(0)
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
       this.noise = noise
       this.intake = this.noiseLoop('bandpass', 365)
+      this.inverter = this.osc(395, 'sine', 0)
       this.turbo = this.osc(850, 'sine', 0)
       this.wind = this.noiseLoop('lowpass', 540)
       this.rain = this.noiseLoop('bandpass', 2850)
@@ -78,8 +92,12 @@ export class AudioMix {
     o.start(start)
     o.stop(start + length + 0.02)
   }
-  play(name) {
+  play(name, kind) {
     if (!this.ctx || this.muted) return
+    if (name === 'suspension') {
+      this.note(105, 0.19, 0.16, 0, 'sine', 38)
+      this.note(0, 0.072, 0.047, 0.02, 'noise')
+    }
     if (name === 'latch') {
       this.note(0, 0.055, 0.12, 0, 'noise')
       this.note(1240, 0.09, 0.062, 0.011, 'triangle', 318)
@@ -90,6 +108,11 @@ export class AudioMix {
       this.note(0, blow ? 0.123 : 0.14, blow ? 0.21 : 0.071, 0, 'noise')
       this.note(blow ? 171 : 122, 0.23, blow ? 0.39 : 0.19, 0.006, 'triangle', 37)
       this.note(68, 0.25, 0.18, 0.027, 'sine', 35)
+    }
+    if (name === 'ignition' && kind === 16) {
+      this.note(495, 0.35, 0.075)
+      this.note(742, 0.39, 0.065, 0.12)
+      return
     }
     if (name === 'ignition') {
       for (let j = 0; j < 3; j++) this.note(74 + j * 13, 0.072, 0.12, j * 0.056, 'sawtooth', 45)
@@ -141,10 +164,14 @@ export class AudioMix {
     if (name === 'thunder') this.note(0, 1.5, 0.27, 0.35, 'noise')
     if (name === 'alert') this.note(433, 0.39, 0.17, 0, 'triangle', 146)
   }
-  update(s, paused) {
+  update(s, paused, inside = false) {
     if (!this.ctx) return
     const time = this.ctx.currentTime
-    this.master.gain.setTargetAtTime(this.muted || paused ? 0 : 0.42, time, 0.045)
+    this.master.gain.setTargetAtTime(
+      this.muted || paused ? 0 : inside ? (s.car?.kind === 20 ? 0.17 : 0.32) : 0.42,
+      time,
+      0.045
+    )
     const c = s.car,
       v = c ? Math.abs(c.v) : 0
     const set = (o, f, volume) => {
@@ -153,13 +180,47 @@ export class AudioMix {
     }
     const engine = c && specs[c.kind].engine
     const pulses =
-      { I4: 2, I6: 3, 'I6 Turbo': 3, 'V6 Turbo': 3, 'V8 Turbo': 4, V10: 5, V12: 6 }[engine] || 3
+      {
+        L13A: 2,
+        'V8 hybrid': 4,
+        I4: 2,
+        I6: 3,
+        'I6 Turbo': 3,
+        'V6 Turbo': 3,
+        'V8 Turbo': 4,
+        V10: 5,
+        V12: 6,
+      }[engine] || 3
     const rpm = c ? (c.rpm / 60) * (c.kind === 4 ? 1.45 : pulses * 0.39) + Math.sin(s.time * 23) * 1.1 : 30
     const torque = c?.shift > 0.06 ? 0.34 : c?.braking ? 0.38 : 0.47 + 0.53 * (c?.throttle || 0)
-    const spool = engine?.includes('Turbo') ? Math.max(0, (c.rpm - 2100) / 6100) * c.throttle : 0
+    const spool = engine?.includes('Turbo') ? c.pressure || 0 : 0
     set(this.turbo, 780 + spool * 1560, 0.021 * spool)
-    if (this.spool > 0.52 && spool < 0.32 && !paused) this.note(0, 0.295, 0.057, 0, 'noise')
+    const loaded = c && c.throttle > 0.54 && !(c.shift > 0)
+    if (this.loaded && this.vehicle === c && this.spool > 0.39 && !loaded && !paused) {
+      const p = this.spool
+      this.note(0, 0.12 + p * 0.21, 0.073 * p, 0, 'noise')
+      if (c.kind === 12)
+        for (let i = 0; i < 1 + 4 * p; i++) {
+          const t = 0.033 + i * (0.081 - 0.023 * p) + i * i * 0.004,
+            amp = 0.085 * p * Math.exp(-0.39 * i)
+          this.note(670 + 370 * p - i * 88, 0.075, amp, t, 'triangle', 310)
+          this.note(0, 0.046, amp, t, 'noise')
+        }
+    }
+    if (c && this.vehicle === c && c.shift > 0 && !this.shifting && !paused)
+      this.note(182, 0.09, 0.082, 0, 'triangle', 54)
+    this.shifting = c?.shift > 0
+    this.vehicle = c
+    this.loaded = loaded
     this.spool = spool
+    if (this.bed) {
+      this.bed.source.playbackRate.setTargetAtTime(c?.rpm ? 0.48 + c.rpm / 3950 : 1, time, 0.06)
+      this.bed.g.gain.setTargetAtTime(
+        c && c.rpm > 350 && engine !== 'Electric' ? torque * (c.kind === 20 ? 0.064 : 0.18) : 0,
+        time,
+        0.07
+      )
+    }
     const passing = s.cars
       .filter((car) => car !== c && car.active && Math.abs(car.v) > 2)
       .reduce(
@@ -177,15 +238,20 @@ export class AudioMix {
       )
     set(this.traffic, passing.f, (1 - passing.d / 32) * 0.079)
     const electric = engine === 'Electric'
+    const silent = electric || !c || (c.kind === 20 && c.rpm < 350)
+    set(
+      this.inverter,
+      395 + v * 24,
+      electric || c?.kind === 20 ? Math.min(v * 0.002, 0.023) * (c.braking ? 1.45 : 0.69) : 0
+    )
     set(
       this.cylinders,
       electric ? 100 + v * 15 : rpm * (engine?.startsWith('V') ? 3.01 : 2.51),
       c?.v ? torque * (electric ? 0.008 : 0.032) : 0
     )
-    this.intake.setTargetAtTime(c && !electric ? 0.008 + torque * c.rpm * 0.000008 : 0, time, 0.06)
-    if (c?.shift > 0.1 && !this.shifting && !paused) this.note(83, 0.12, 0.18, 0, 'triangle', 29)
-    this.shifting = c?.shift > 0
-    set(this.overtone, rpm * 2.02, c && !electric ? 0.021 + v * 0.00053 : 0)
+    this.intake.setTargetAtTime(!silent ? 0.008 + torque * c.rpm * 0.000008 : 0, time, 0.06)
+
+    set(this.overtone, rpm * 2.02, !silent ? 0.021 + v * 0.00053 : 0)
     this.rain.setTargetAtTime(s.rain * (c ? 0.069 : 0.125), time, 0.19)
     this.wind.setTargetAtTime(0.043 + v * 0.003 + s.rain * 0.14, time, 0.18)
     this.tires.setTargetAtTime(
@@ -193,10 +259,9 @@ export class AudioMix {
       time,
       0.09
     )
-    set(this.motor, rpm, electric ? 0 : c?.boosting ? 0.079 : c?.v ? torque * 0.023 : 0.012)
-    set(this.sub, rpm * 0.5, c && !electric ? 0.084 : 0)
+    set(this.motor, rpm, silent ? 0 : c?.boosting ? 0.079 : c?.v ? torque * 0.023 : 0.012)
+    set(this.sub, rpm * 0.5, !silent ? 0.084 : 0)
     if (!c) this.motor.g.gain.setTargetAtTime(0, time, 0.04)
-    set(this.siren, 710 + Math.sin(s.time * 6) * 235, s.heat ? 0.057 : 0)
     if (!paused && !this.muted && c && this.channel && time >= this.next) {
       if (this.channel === 3) {
         // A swung minor-key piano trio for the Palm Club station.

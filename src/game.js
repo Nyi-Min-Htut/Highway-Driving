@@ -1,3 +1,6 @@
+import { mobileInstall } from './mobile.js'
+import { convoy } from './convoy.js'
+import { attempt } from './melee.js'
 import { highway } from './highway.js'
 import { locate } from './tour.js'
 import { planner, startTrip, journeyHUD } from './itinerary.js'
@@ -43,6 +46,10 @@ const keymap = {
   KeyB: 'look',
 }
 const actions = {
+  Digit1: 'punch',
+  Digit2: 'kick',
+  Digit3: 'block',
+  Digit4: 'dodge',
   KeyL: 'collection',
   KeyY: 'tour',
   KeyO: 'wipe',
@@ -66,6 +73,9 @@ const actions = {
   KeyU: 'cinematic',
 }
 async function run() {
+  mobileInstall()
+  const mobile = matchMedia('(pointer:coarse)').matches
+  const nativeQuality = mobile ? 0.8 : 1
   await Promise.all(
     ['16px Script', '700 16px Cond', '800 16px Barlow', '16px Race', '600 16px Barlow'].map((f) =>
       document.fonts.load(f)
@@ -102,7 +112,8 @@ async function run() {
   let tip = 1,
     started = false,
     slow = 0,
-    quality = 1
+    smooth = 0,
+    quality = nativeQuality
   const game = new Game(city.solids, load(), (name) => {
     if (name === 'save') {
       try {
@@ -118,11 +129,12 @@ async function run() {
       pan = 0
       pitch = 0
       cam = 0
-    } else audio.play(name)
+    } else audio.play(name, game.car?.kind)
   })
   city.update(0, game.player, game.day)
   prepare(art, game.player)
   const scenery = highway(scene, art, roadView)
+  const drawPeers = convoy(game, carMesh, fleet)
   const hero = person(scene, art)
   const guards = [actor(scene, art, 'rival', 1), actor(scene, art, 'rival', 2)]
   const encounter = makeEncounter(scene, art, hero, guards)
@@ -172,12 +184,27 @@ async function run() {
     }
     if (mode === 'tour' && (name === 'depart' || name === 'applyTour')) {
       if (startTrip(game, name === 'applyTour')) {
+        if (name === 'depart') {
+          tip = 0
+          cam = [1, 1, 0, 0, 3, 0, 0, 0][game.trip.mood]
+          if (game.trip.mood === 0) audio.channel = 3
+        }
         quality = [0.62, 0.82, 1][game.trip.quality]
+        slow = smooth = 0
         resize(quality)
         renderer.shadowMap.enabled = game.trip.quality !== 0
         open('')
         frame(0.01)
       }
+      return
+    }
+    if (
+      !mode &&
+      game.car?.kind === 12 &&
+      game.trip?.mood === 6 &&
+      ['lowerGear', 'raiseGear'].includes(name)
+    ) {
+      game.car.requestGear = name === 'lowerGear' ? -1 : 1
       return
     }
     if (name === 'wipe') {
@@ -288,7 +315,7 @@ async function run() {
     if (name === 'ledger') {
       if (game.trip) {
         game.toggleJob()
-        quality = 1
+        quality = nativeQuality
         resize(quality)
         renderer.shadowMap.enabled = true
       }
@@ -299,7 +326,7 @@ async function run() {
     }
     if (name === 'jobs') {
       if (game.trip) {
-        quality = 1
+        quality = nativeQuality
         resize(quality)
         renderer.shadowMap.enabled = true
       }
@@ -321,6 +348,7 @@ async function run() {
       $('hud').hidden = game.cinematic
     }
     if (game.resetTime) return
+    if (['punch', 'kick', 'block', 'dodge'].includes(name)) attempt(game, name)
     if (name === 'weapon' && game.car) {
       game.announce('Sidearm', 'Exit the car to draw your pistol')
       return
@@ -343,8 +371,7 @@ async function run() {
     }
     if (name === 'horn') game.greet()
     if (name === 'garage') {
-      if (game.heat) game.announce('Garage locked', 'Lose the patrol first')
-      else if (game.garage) {
+      if (game.garage) {
         $('purchase').textContent = ''
         open('garage')
       } else game.announce('Find a garage', 'Press M and select the nearest garage')
@@ -367,6 +394,10 @@ async function run() {
               ? 'nextCar'
               : 'previousCar'
         )
+      return
+    }
+    if (!mode && game.trip?.mood === 6 && game.car && ['BracketLeft', 'BracketRight'].includes(e.code)) {
+      if (!e.repeat) game.car.requestGear = e.code === 'BracketLeft' ? -1 : 1
       return
     }
     if (e.ctrlKey || e.metaKey || e.altKey || !(e.code in keymap || e.code in actions)) return
@@ -399,16 +430,28 @@ async function run() {
       el.blur()
     })
   )
+  const fingers = new Map()
+  function touchKey(id, key) {
+    const old = fingers.get(id)
+    if (old === key) return
+    if (key) fingers.set(id, key)
+    else fingers.delete(id)
+    if (old) keys[old] = [...fingers.values()].includes(old)
+    if (key) keys[key] = true
+  }
   document.querySelectorAll('[data-key]').forEach((el) => {
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
-      keys[el.dataset.key] = true
+      touchKey(e.pointerId, el.dataset.key)
       started = true
       audio.start()
     })
-    el.addEventListener('lostpointercapture', () => {
-      keys[el.dataset.key] = false
+    el.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return
+      const next = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-key]')
+      if (next?.parentElement === el.parentElement) touchKey(e.pointerId, next.dataset.key)
     })
+    el.addEventListener('lostpointercapture', (e) => touchKey(e.pointerId, null))
   })
   $('prompt').onclick = () => act(game.garage ? 'garage' : 'interact')
   $('world').onclick = (e) => {
@@ -527,17 +570,30 @@ async function run() {
     if (c && cam === 3 && !keys.look) {
       const { sx = 1, sy = 1, sz = 1 } = specs[c.kind]
       const { y, z } = consoleOffset(c.kind)
-      const eye = offset(c, c.h, -0.365 * sx, -(0.178 + z) * sz)
+      const skyline = c.kind === 12
+      const right = skyline ? 0.314 : -0.365
+      const eye = offset(c, c.h, right * sx, -(0.178 + z) * sz)
       const jitter = 0.001 * Math.sin((game.time * c.rpm) / 120) * Math.min(1, pace * 0.17)
       camera.position.set(
         eye.x,
         c.y +
-          (0.968 + y + jitter - c.axle * 0.054 - 0.365 * c.lean - (0.178 + z) * (c.pitch + c.suspension)) *
+          (0.968 +
+            y +
+            jitter +
+            (c.ride?.heave || 0) * 0.65 -
+            c.axle * 0.054 -
+            -right * c.lean -
+            (0.178 + z) * (c.pitch + c.suspension)) *
             sy,
         eye.z
       )
-      camera.rotation.set(c.pitch + c.suspension - 0.069 - pitch, -c.h - pan, c.lean * 0.9, 'YXZ')
-      camera.fov = approach(camera.fov, 68 + pace * 0.064, 10, dt)
+      camera.rotation.set(
+        c.pitch + c.suspension - (skyline ? 0.145 : 0.069) - pitch,
+        -c.h - pan,
+        c.lean * 0.9,
+        'YXZ'
+      )
+      camera.fov = approach(camera.fov, (skyline ? 65 : 68) + pace * 0.064, 10, dt)
       camera.updateProjectionMatrix()
       return c.h + pan
     }
@@ -588,6 +644,7 @@ async function run() {
       y += Math.sin(p.cycle * 2) * 0.018 * p.move
       tilt += 0.002 * Math.cos(p.cycle) * p.move
     }
+    if (c) y += (c.ride?.heave || 0) * 0.38
     const shake = game.hit * 0.156
     camera.position.set(
       point.x + shake * Math.sin(game.time * 68),
@@ -596,7 +653,8 @@ async function run() {
     )
     camera.rotation.order = 'YXZ'
     camera.rotation.set(-tilt, -h, c ? c.lean * 0.28 : 0)
-    const fov = (c ? 53 : cam === 2 ? 47 : 52) + pace * 0.16 + (c?.boosting ? 5 : 0)
+    const fov =
+      (c ? 53 : cam === 2 ? 47 : 52) + pace * (game.trip?.mood === 2 ? 0.24 : 0.16) + (c?.boosting ? 5 : 0)
     camera.fov = approach(camera.fov, fov, 5, dt)
     camera.updateProjectionMatrix()
     return h
@@ -604,10 +662,13 @@ async function run() {
   function frame(dt) {
     const p = game.player
     if (game.trip) game.trip.citySide = p.x < -240 ? 1 : 0
-    scenery(game.trip, quality)
+    scenery(game.trip, quality, game.player, game.time, game.rain)
+    $('shifter').hidden = !(game.trip?.mood === 6 && game.car?.kind === 12)
+    if (game.car) game.car.clock = game.trip?.clock
     if (game.car) game.car.wipe = game.wipe
     for (const model of personalModels.values()) model.g.visible = false
     for (const driver of drivers.values()) driver.root.visible = false
+    drawPeers(dt, driverFor)
     for (const worldCar of game.cars) {
       const c = shopping && worldCar === game.car ? shop.car : worldCar
       const distance = dist(c, p)
@@ -631,7 +692,8 @@ async function run() {
         distance,
         cam === 3 && game.car === c && !keys.look && !showcase,
         !c.parked || c === game.car || c === game.access?.car || (shopping && c === shop.car),
-        game.trip?.cover ? 0 : game.rain
+        game.trip?.cover ? 0 : game.rain,
+        mobile && quality <= 0.7 && !shopping && !showcase && !game.access && c === game.car
       )
       if (c.driver && !c.parked && distance < 23) {
         const driver = driverFor(c.driver)
@@ -671,7 +733,9 @@ async function run() {
     draw(p, game.day, game.rain, inside, game.trip)
     if (!game.cinematic && !showcase) updateHUD(game, camera, h, tip > 0)
     if (!game.cinematic && !showcase) journeyHUD(game, inside)
-    audio.update(game, showcase)
+    $('melee').hidden = !!(game.car || game.hero.armed || game.access || showcase)
+    $('stamina').value = game.hero.stamina ?? 100
+    audio.update(game, showcase, !!inside)
   }
   let last = performance.now()
   function step(dt) {
@@ -693,12 +757,16 @@ async function run() {
       frame(0)
       if (!drag && !shopping) pan += 0.135 * Math.min(dt, 0.08)
     } else if (!mode) {
-      if (dt > 0.043 && game.time > 1.5) slow++
-      else slow = Math.max(0, slow - 1)
-      if (slow > 48 && quality > 0.66) {
-        quality -= 0.18
+      // Ignore one-off loading stalls. Only resize after sustained changes in frame time.
+      const limit = game.trip ? [0.62, 0.82, 1][game.trip.quality] : nativeQuality
+      const floor = mobile ? 0.54 : 0.62
+      slow = dt > 0.039 && game.time > 1 ? slow + 1 : Math.max(0, slow - 1)
+      smooth = dt < 0.023 ? smooth + 1 : 0
+      if ((slow >= 20 && quality > floor) || (smooth >= 245 && quality < limit)) {
+        quality = slow >= 20 ? Math.max(floor, quality - 0.14) : Math.min(limit, quality + 0.07)
         resize(quality)
-        slow = 0
+        renderer.shadowMap.enabled = quality > 0.68
+        slow = smooth = 0
       }
       step(Math.min(0.085, dt))
     }
@@ -710,6 +778,7 @@ async function run() {
   if (TEST_MODE) {
     window.testGame = {
       game,
+      audio,
       step,
       act,
       renderer,

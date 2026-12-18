@@ -2,19 +2,19 @@ import { T, group, canvas, texture } from './render.js'
 
 // The pane and both pivots use the same local metres. Erase the entire
 // swept arc between frames, including at low refresh rates.
-export function windshield(interior, wipers) {
+export function windshield(interior, wipers, slope = 0.8) {
   const pane = group(interior, 0, 0.838, -0.673)
-  pane.rotation.x = 0.8
+  pane.rotation.x = slope
   const drops = canvas(1024, 352, () => {}),
     ctx = drops.getContext('2d')
   const map = texture(drops)
   map.generateMipmaps = false
   map.minFilter = T.LinearFilter
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(1.6, 0.55),
+    new T.PlaneGeometry(1.6, slope > 0.9 ? 0.8 : 0.55),
     new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
   )
-  mesh.position.set(0, 0.275, -0.009)
+  mesh.position.set(0, slope > 0.9 ? 0.4 : 0.275, -0.009)
   mesh.renderOrder = 4
   pane.add(mesh)
   const bead = canvas(32, 40, (c) => {
@@ -52,7 +52,7 @@ export function windshield(interior, wipers) {
     }
     for (const { mount, blade } of wipers) {
       blade.rotation.z = -angle
-      mount.visible = rain > 0.04 || angle > 0
+      mount.visible = slope > 0.9 || rain > 0.04 || angle > 0
       if (angle === last) continue
       ctx.save()
       ctx.translate(512 + mount.position.x * 640, 352)

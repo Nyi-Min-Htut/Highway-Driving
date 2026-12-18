@@ -1,75 +1,8 @@
 import { T, V, Batch, group } from './render.js'
+import { specs } from './fleet.js'
 import { doorTransform, cabins } from './access.js'
 
-// Some of the smaller city vehicles have continuous side panels. Clip each
-// intersecting triangle against the door aperture once, interpolating its
-// surface attributes and keeping separate vertices on each side of the seam.
-export function cutDoors(part, m) {
-  const original = part.indices
-  part.indices = []
-  const fields = [part.positions, part.normals, part.colors, part.surface]
-  function point(i) {
-    const a = []
-    for (const f of fields) a.push(f[3 * i], f[3 * i + 1], f[3 * i + 2])
-    return a
-  }
-  function emit(poly, panel) {
-    if (poly.length < 3) return
-    const first = part.panels.length
-    for (const v of poly) {
-      fields.forEach((field, k) => field.push(v[3 * k], v[3 * k + 1], v[3 * k + 2]))
-      part.panels.push(panel)
-    }
-    for (let j = 2; j < poly.length; j++) part.indices.push(first, first + j - 1, first + j)
-  }
-  const planes = [
-    (v) => v[1] - m.sill,
-    (v) => m.edge - v[2],
-    (v) => v[2] - m.z,
-    (v) => Math.abs(v[0]) - 0.635,
-    (v) => m.belt + 0.45 - v[1],
-  ]
-  for (let i = 0; i < original.length; i += 3) {
-    const ids = [original[i], original[i + 1], original[i + 2]]
-    const x = part.positions[3 * ids[0]]
-    const panel = part.panels[ids[0]]
-    if (
-      panel ||
-      ids.every((j) => part.positions[j * 3 + 2] < m.z) ||
-      ids.every((j) => part.positions[j * 3 + 1] < m.sill) ||
-      ids.every((j) => part.positions[j * 3 + 2] > m.edge) ||
-      ids.some((j) => part.positions[j * 3] * x <= 0)
-    ) {
-      part.indices.push(...ids)
-      continue
-    }
-    let poly = ids.map(point)
-    for (const plane of planes) {
-      const inside = [],
-        outside = []
-      for (let j = 0; j < poly.length; j++) {
-        const a = poly[j],
-          b = poly[(j + 1) % poly.length]
-        const da = plane(a),
-          db = plane(b)
-        const inA = da >= 0,
-          inB = db >= 0
-        if (inA) inside.push(a)
-        else outside.push(a)
-        if (inA !== inB) {
-          const mid = a.map((v, k) => v + ((b[k] - v) * da) / (da - db))
-          inside.push(mid)
-          outside.push(mid)
-        }
-      }
-      emit(outside, 0)
-      poly = inside
-      if (!poly.length) break
-    }
-    emit(poly, x < 0 ? 2 : 6)
-  }
-}
-
+export { cutDoors } from './doorCut.js'
 // Only a car with an open door needs a private working buffer. Pose from the
 // dented rest shape every frame so the glass, normals and cast shadows agree.
 function swing(mesh, matrix, rotation, id) {
@@ -107,9 +40,25 @@ export function openPanel(level, car, base) {
   const rest = new T.Matrix4().makeTranslation(-hinge.x, -hinge.y, -hinge.z)
   const matrix = new T.Matrix4()
   const panels = [level.body, level.glass].map((mesh) => swing(mesh, matrix, pivot.quaternion, id))
+  const trim = specs[car.kind].asset && car.kind !== 10 ? null : innerCard(pivot, side, base, m)
+  return (open) => {
+    if (open) {
+      const d = doorTransform(car)
+      pivot.position.set(d.x + d.out, d.y, d.z)
+      pivot.rotation.set(d.pitch, d.yaw, 0, 'YXZ')
+      pivot.updateMatrix()
+      matrix.multiplyMatrices(pivot.matrix, rest)
+    } else {
+      level.root.remove(pivot)
+      trim?.geometry.dispose()
+    }
+    for (const apply of panels) apply?.(open)
+  }
+}
+function innerCard(pivot, side, base, m) {
   const card = new Batch()
   const width = m.edge - m.z
-  if ([2, 5, 6].includes(base)) {
+  if ([2, 5, 6, 10].includes(base)) {
     card.box(
       -side * 0.058,
       (m.sill + m.belt) * 0.5,
@@ -140,18 +89,5 @@ export function openPanel(level, car, base) {
     0.038,
     0xe1361a
   )
-  const trim = card.mesh(pivot)
-  return (open) => {
-    if (open) {
-      const d = doorTransform(car)
-      pivot.position.set(d.x + d.out, d.y, d.z)
-      pivot.rotation.set(d.pitch, d.yaw, 0, 'YXZ')
-      pivot.updateMatrix()
-      matrix.multiplyMatrices(pivot.matrix, rest)
-    } else {
-      level.root.remove(pivot)
-      trim.geometry.dispose()
-    }
-    for (const apply of panels) apply?.(open)
-  }
+  return card.mesh(pivot)
 }

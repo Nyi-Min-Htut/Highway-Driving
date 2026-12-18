@@ -44,7 +44,7 @@ test('car-to-car collision deforms both vehicles at opposite ends and transfers 
   assert.ok(c.dents[0].nz < -0.9)
   assert.ok(victim.dents[0].nz > 0.9)
   assert.ok(victim.hp < 100 && c.hp < 100 && victim.z < before)
-  assert.ok(s.heat > 0)
+  assert.ok(!s.heat)
   const otherDents = structuredClone(victim.dents)
   c.v = 0
   s.interact()
@@ -54,7 +54,6 @@ test('car-to-car collision deforms both vehicles at opposite ends and transfers 
   advance(s, 2.4)
   assert.equal(s.car, c)
   assert.equal(c.dents.length, 1)
-  s.heat = 0
   Object.assign(c, garageSites[0])
   assert.ok(s.purchase('fix'))
   assert.equal(c.hp, 100)

@@ -72,6 +72,11 @@ export function actPose(b, scale, shade, pose, phone, talk, time) {
       (side > 0 ? 1.27 : 1.84) * fall +
       guard * 0.48 +
       duck * 0.86
+    if (side > 0 && pose.kick) {
+      thigh.rotation.x -= 1.59 * pose.kick
+      knee.rotation.x += 0.88 * Math.sin(Math.PI * pose.kick)
+      b.waist.rotation.x -= 0.24 * pose.kick
+    }
     foot.rotation.x = -(thigh.rotation.x + knee.rotation.x) * 0.89
     const arm = b['arm' + side],
       lower = b['elbow' + side],
@@ -101,6 +106,7 @@ export function actPose(b, scale, shade, pose, phone, talk, time) {
       b.head.rotation.x += talk * 0.026 * Math.sin(time * 5)
     }
   }
+  if (pose.grips) for (const side of [-1, 1]) if (pose.grips[side]) reachTarget(b, side, pose.grips[side])
   if (pose.handle) reachTarget(b, pose.handle.side, pose.handle)
   if (pose.contact) reachTarget(b, -1, pose.contact)
   if (phone) reachTarget(b, -1, { ...phone, weight: 1 })

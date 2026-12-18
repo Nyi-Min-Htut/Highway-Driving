@@ -237,6 +237,7 @@ function filmPass(target) {
 }
 
 export function createRenderer() {
+  const mobile = matchMedia('(pointer:coarse)').matches
   const renderer = new T.WebGLRenderer({
     powerPreference: 'high-performance',
     canvas: document.querySelector('#scene'),
@@ -299,16 +300,21 @@ export function createRenderer() {
   scene.add(hemi, sun, sun.target)
   sun.castShadow = true
   const sh = sun.shadow
-  sh.mapSize.set(2048, 2048)
+  sh.mapSize.setScalar(mobile ? 1024 : 2048)
   Object.assign(sh.camera, { left: -37, right: 37, bottom: -37, top: 37, near: 0.5, far: 285 })
   sh.normalBias = 0.021
   sh.bias = -0.00012
-  let scale = 1
+  let scale = mobile ? 0.8 : 1
+  let drawCount = 0,
+    lastCockpit = false
   function resize(value = scale) {
     scale = value
     const w = innerWidth,
       h = innerHeight
-    renderer.setPixelRatio(Math.min(1.6, devicePixelRatio, Math.sqrt(2200000 / (w * h))) * scale)
+    renderer.setPixelRatio(
+      Math.min(mobile ? 1.35 : 1.6, devicePixelRatio, Math.sqrt((mobile ? 1050000 : 2200000) / (w * h))) *
+        scale
+    )
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
@@ -356,6 +362,7 @@ export function createRenderer() {
   }
 
   function draw(p, day, rain, cockpit, trip) {
+    drawCount++
     const y = trip?.place?.y || 0
     const cloud = trip?.sky === 2 ? 0.48 : trip?.sky === 6 ? 0.72 : rain
     light(p, day, cloud)
@@ -379,7 +386,7 @@ export function createRenderer() {
     // Mirror the camera across the asphalt. Layer 1 contains the road itself
     // and must never sample the reflection buffer while writing it.
     roadView.reflectStrength.value = scale > 0.7 ? 1 : 0
-    if (roadView.reflectStrength.value) {
+    if (roadView.reflectStrength.value && (!mobile || drawCount % 2 === 1)) {
       mirror.projectionMatrix.copy(camera.projectionMatrix)
       mirror.position.copy(camera.position)
       mirror.position.y = 2 * y + 0.018 - camera.position.y
@@ -410,8 +417,8 @@ export function createRenderer() {
       vehicles.visible = true
       face = (face + 1) % 6
     }
-    if (cockpit) {
-      const back = 2.64 * (specs[p.kind].sz || 1)
+    if (cockpit && (!mobile || !lastCockpit || drawCount % 2 === 0)) {
+      const back = specs[p.kind].length / 2 + 0.27
       rearCam.position.set(p.x - back * Math.sin(p.h), 1.32 + p.y, p.z + back * Math.cos(p.h))
       rearCam.rotation.set(-0.061, Math.PI - p.h, 0, 'YXZ')
       renderer.setRenderTarget(rearView)
@@ -421,6 +428,7 @@ export function createRenderer() {
       roadView.reflectStrength.value = scale > 0.7 ? 1 : 0
     }
     sky.position.copy(camera.position)
+    lastCockpit = cockpit
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
     renderer.shadowMap.autoUpdate = true

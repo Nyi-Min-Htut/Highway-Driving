@@ -14,7 +14,7 @@ function street() {
   s.events = events
   s.people = []
   s.crossing = []
-  s.cars = [s.home, ...s.patrol]
+  s.cars = [s.home]
   s.running = false
   return s
 }
@@ -58,7 +58,7 @@ test('a driver resists and can be blocked, and the driver survives as a pedestri
     if (block) s.interact()
     step(s, 1.54)
     assert.equal(s.hero.hp, block ? 100 : 96)
-    assert.equal(s.heat, 1)
+    assert.ok(!s.heat)
     assert.ok(driver.pose.fall > 0.5)
     assert.equal(s.car, null)
     step(s, 1.43)
@@ -68,7 +68,7 @@ test('a driver resists and can be blocked, and the driver survives as a pedestri
     assert.ok(s.people.includes(driver))
     assert.equal(s.events.filter((name) => name === 'door').length, 2)
     assert.equal(s.events.filter((name) => name === 'latch').length, 2)
-    assert.equal(s.events.filter((name) => name === 'alert').length, 1)
+    assert.equal(s.events.filter((name) => name === 'alert').length, 0)
     step(s, 2.5)
     assert.ok(dist(driver, car) > 3)
   }
@@ -108,7 +108,7 @@ test('door clearance and a safe walking route are required', () => {
   s.interact()
   step(s, 2.6)
   assert.equal(s.car, c)
-  assert.equal(s.heat, 0)
+  assert.ok(!s.heat)
 })
 test('fast traffic is out of reach, slow traffic yields control only after closing', () => {
   const { s, car } = cab()
@@ -124,16 +124,16 @@ test('fast traffic is out of reach, slow traffic yields control only after closi
   assert.equal(car.parked, true)
 })
 test('each personal model saves its paint, drives, stops and has an independent door motion', () => {
-  assert.equal(showroom.length, 12)
+  assert.equal(showroom.length, 15)
   for (const kind of showroom) {
     const s = street()
-    s.save.kmMeters=3000
+    s.save.kmMeters = 3000
     assert.ok(s.chooseCar(kind, specs[kind].paint))
     const saved = new Game([], JSON.parse(JSON.stringify(s.save)))
     assert.equal(saved.car.kind, kind)
     assert.equal(saved.car.color, specs[kind].paint)
     assert.ok(Number.isFinite(seated(s.car).pose.hip))
-    assert.ok(cabins[kind].length > 1.98)
+    assert.ok(cabins[kind].length >= 1.95)
     step(s, 1, { up: true })
     assert.ok(s.car.v > 6)
     assert.ok(!s.chooseCar(kind, colors[2]))

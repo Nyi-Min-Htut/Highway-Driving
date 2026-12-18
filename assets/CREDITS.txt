@@ -23,3 +23,53 @@ https://tevy.dev/skies/moonlit-night
 Meshoptimizer decoder by Arseny Kapoulkine, MIT.
 Basis Universal transcoder by Binomial LLC, Apache 2.0.
 Both are distributed with Three.js. License texts follow.
+engine.mp3 — Engine.wav by CogFireStudios (CC0), https://freesound.org/people/CogFireStudios/sounds/421001/ (MP3 preview).
+
+r34-lod0.glb, r34-lod1.glb and r34-lod2.glb are derived from
+"GTR-r34" by ARjun.JS (https://sketchfab.com/ARjun.JS)
+https://sketchfab.com/3d-models/gtr-r34-f040d64eefbb41fc9766aef2fd1f0f0a
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Source GLB obtained via AllenAI's Objaverse. Changes include rescaling,
+removing the display plane, reducing geometry, regrouping parts, rebuilding
+materials and adding articulation, instrumentation and levels of detail.
+No endorsement by the creator or vehicle manufacturer is implied.
+
+Oak tree, Birch tree and Pine Tree by evolveduk, CC BY 4.0
+https://sketchfab.com/3d-models/oak-tree-6468dd4d3eb240ef902b9057d9913606
+https://sketchfab.com/3d-models/birch-tree-aa842dffd9654d33b8b91170ce83c172
+https://sketchfab.com/3d-models/pine-tree-d45218a3fab349e5b1de040f29e7b6f9
+https://creativecommons.org/licenses/by/4.0/
+From Objaverse. Transforms baked, textures repacked and additional LODs generated.
+
+Kalaw-area relief adapted from Mapzen Terrain Tiles, terrarium 13/6293/3615.
+SRTM data courtesy of the U.S. Geological Survey. Elevations sampled,
+scaled and blended into a fictional road corridor.
+https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/6293/3615.png
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Road and terrain color textures from Poly Haven, CC0
+https://polyhaven.com/a/asphalt_02 (Asphalt 02, Rob Tuytel)
+https://polyhaven.com/a/mossy_rock (Mossy Rock)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Additional vehicle geometry (LOD0/1/2), adapted under CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+The source files were retrieved from the Objaverse dataset. Changes include
+metric scaling, material replacement, panel separation, wheel and brake
+pivots, glass, paint, mesh simplification and compression.
+
+BMW M3 E46 by Márcio Meireles (mmcworks)
+https://sketchfab.com/3d-models/bmw-m3-e46-f1b00ff37d504629b10031da32bc7497
+Rolls Royce Phantom by AlexMatei
+https://sketchfab.com/3d-models/rolls-royce-phantom-676190b0cb4042eb9b548e31f3552ead
+Nissan GTR 2018 by Tanvir.Ahmed
+https://sketchfab.com/3d-models/nissan-gtr-2018-e595ef868dd94f77b83c332f9d5c6f5d
+Honda Fit by Francesco Coldesina (topfrank2013)
+https://sketchfab.com/3d-models/honda-fit-240e909a9180493ebdc1def6cbdde88f
+The Fit's original diffuse atlas was sampled for the new surface groups.
+
+Additional LOD0 vehicles by tevy, CC0 1.0, textures removed
+https://tevy.dev/models/family-sedan
+https://tevy.dev/models/suv
+https://tevy.dev/models/hatchback
+https://tevy.dev/models/yellow-taxi

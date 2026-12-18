@@ -46,7 +46,7 @@ export function reshape(p, id, material, part) {
   const high = clamp((y - 0.94) * 2.1, 0, 1)
   const back = clamp((z - 0.1) * 0.83, 0, 1)
   if (id === 8 || id === 7 || id === 13) {
-    const slope = id === 13 ? 0.43 : id === 8 ? 0.32 : 0.12
+    const slope = id === 13 ? 0.43 : id === 8 ? 0.42 : 0.12
     p.z += slope * back * high + high * 0.08
     p.y -= slope * high * back * 0.53
     if (id === 13) {
@@ -82,8 +82,10 @@ export function reshape(p, id, material, part) {
     if (material === 'chrome_body' && y < 0.44) p.z *= 0.97
   }
   if (id === 16) {
-    p.z += high * back * 0.37
-    p.y -= high * back * 0.24
+    const taper = clamp((z - 0.58) * 0.7, 0, 1)
+    p.z -= high * taper * 0.38
+    p.y -= high * taper * 0.29
+    p.x *= 1 - 0.115 * high * back - 0.065 * Math.abs(x) ** 2 * clamp((Math.abs(z) - 1.72) * 1.5, 0, 1)
   }
   if (id === 14 || id === 15) {
     p.z -= high * 0.26 * clamp(1 - z, 0, 1)
@@ -94,8 +96,8 @@ export function reshape(p, id, material, part) {
 function rim(part, id, low) {
   const b = new Batch(),
     side = Math.sign(part.pivot.x)
-  const spokes = [10, 5, 7, 20, 16, 6, 10, 5, 8][id - 7]
-  const radius = id === 14 ? 0.205 : id === 13 ? 0.266 : id === 8 ? 0.253 : 0.234
+  const spokes = [10, 5, 7, 20, 16, 6, 10, 5, 8, 10, 7, 8, 8][id - 7]
+  const radius = (specs[id].rim * 0.0127 * part.pivot.y) / specs[id].radius
   const lip = id === 14 ? 0.105 : 0.12
   const point = (a, r, d = lip) => V(d * side, r * Math.sin(a), r * Math.cos(a))
   const disk = (r, d, color, n = 24) =>
@@ -200,18 +202,51 @@ function smoothPaint(batch) {
   }
 }
 
-export function coachwork(pieces, id, low) {
+export function coachwork(pieces, id, low, model) {
   const b = new Batch()
   const { base } = specs[id]
   if (id === 16) {
-    // Split roof spoiler, full-width rear light bar and lower diffuser.
-    b.box(0, 1.07, 2.355, 1.59, 0.125, 0.05, 0x18212a)
-    b.box(0, 1.09, 2.393, 1.56, 0.026, 0.023, tail)
-    b.box(0, 0.319, 2.336, 1.63, 0.18, 0.086, carbon)
-    b.box(0, 0.391, 2.382, 1.55, 0.016, 0.01, alloy)
+    // Continuous shoulder line, rounded deck lip and recessed lower valance.
+    const rearPoint = (u, y, z) =>
+      V(u * (0.87 - 0.064 * Math.max(0, y - 0.83)), y - 0.049 * u ** 4, z - 0.117 * u ** 4)
+    const section = [
+      [0.22, 2.27, carbon],
+      [0.29, 2.39, carbon],
+      [0.364, 2.405, alloy],
+      [0.38, 2.41, paint],
+      [0.48, 2.39, paint],
+      [0.57, 2.364, paint],
+      [0.8, 2.356, paint],
+      [0.928, 2.39, paint],
+      [0.97, 2.415, dark],
+      [1.068, 2.411, dark],
+      [1.092, 2.416, paint],
+      [1.116, 2.388, paint],
+      [1.113, 2.245, paint],
+    ]
+    for (let j = -12; j < 12; j++) {
+      const u = j / 12,
+        v = (j + 1) / 12
+      for (let i = 0; i < section.length - 1; i++) {
+        const [y, z, color] = section[i],
+          [top, end] = section[i + 1]
+        b.face(
+          rearPoint(u, y, z),
+          rearPoint(v, y, z),
+          rearPoint(v, top, end),
+          rearPoint(u, top, end),
+          color
+        )
+      }
+      const light = (u) => rearPoint(u, 1.037 + 0.015 * u * u, 2.422)
+      b.rod(light(u), light(v), 0.013, 0.013, tail, 6)
+    }
     for (const side of [-1, 1]) {
-      b.box(side * 0.478, 1.59, 2.21, 0.56, 0.047, 0.22, carbon)
-      b.box(side * 0.62, 0.44, 2.38, 0.27, 0.032, 0.031, tail)
+      const pt = (u, y) => rearPoint(u * side, y, 2.425)
+      b.rod(pt(0.98, 1.05), pt(0.86, 0.982), 0.016, 0.011, tail, 7)
+      b.rod(pt(0.86, 0.982), pt(0.61, 0.991), 0.011, 0.005, tail, 7)
+      b.rod(pt(0.58, 0.432), pt(0.88, 0.422), 0.011, 0.015, tail, 6)
+      for (let i = 0; i < 4; i++) b.box(side * (0.17 + i * 0.127), 0.27, 2.352, 0.013, 0.112, 0.13, carbon)
       b.box(side * 0.57, 0.83, -2.303, 0.52, 0.031, 0.049, led)
     }
   }
@@ -230,9 +265,10 @@ export function coachwork(pieces, id, low) {
     luxury = id === 10 || id === 11,
     nissan = id === 12 || id === 13,
     compact = id >= 14
-  const front = base === 4 ? 2.397 : base === 6 ? 2.066 : base === 2 ? 2.344 : 2.447
-  const rear = base === 4 ? 2.39 : base === 6 ? 2.069 : base === 2 ? 2.34 : 2.46
-  const center = id === 12 ? 0.664 : id >= 15 ? 0.898 : id === 14 ? 0.727 : luxury ? 0.831 : 0.771
+  const front = base === 4 ? 2.397 : base === 6 ? 2.066 : base === 2 ? 2.335 : 2.419
+  const rear = base === 4 ? 2.39 : base === 6 ? 2.069 : base === 2 ? 2.31 : 2.43
+  const center =
+    id === 16 ? 0.808 : id === 12 ? 0.664 : id >= 15 ? 0.898 : id === 14 ? 0.727 : luxury ? 0.831 : 0.771
   // A raked nose and lamps that wrap around the shoulders of the R35.
   const rake = (x, y) => (id === 13 ? 0.092 * clamp((y - 0.42) / 0.45, 0, 1) + 0.116 * x ** 4 : 0)
   const f = (x, y, d = 0) => V(x, y, -front + 0.136 * x * x + rake(x, y) - d)
@@ -619,6 +655,7 @@ export function coachwork(pieces, id, low) {
           carbon
         )
     }
+    if (id === 16) continue
     if (nissan) {
       panel(
         r,
@@ -661,7 +698,15 @@ export function coachwork(pieces, id, low) {
       )
     } else {
       const y = base === 2 ? 1.091 : base === 6 ? 0.939 : 0.909
-      const a = luxury ? 0.524 : compact ? 0.466 : 0.303
+      const a = luxury
+        ? model.series === 'G60'
+          ? 0.435
+          : 0.535
+        : compact
+          ? 0.466
+          : id === 8
+            ? 0.218
+            : 0.305
       const lamp = compact
         ? [
             [a, y + 0.04],

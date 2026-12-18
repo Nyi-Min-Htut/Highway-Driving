@@ -3,13 +3,15 @@ import { rng } from './streets.js'
 
 export function wetAsphalt(art, roadView, highway = false) {
   const road = new T.MeshPhongMaterial({
-    map: art['asphalt-color'],
+    map: highway ? art['road-scan'] : art['asphalt-color'],
     normalMap: art['asphalt-normal'],
     normalScale: new T.Vector2(0.56, 0.56),
     color: 0xc5c3bf,
     shininess: 29,
     specular: 0x474541,
   })
+  if (highway) road.defines = { USE_UV: '' }
+  road.customProgramCacheKey = () => (highway ? 'highway' : 'city')
   road.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, roadView)
     shader.vertexShader =
@@ -21,6 +23,29 @@ export function wetAsphalt(art, roadView, highway = false) {
       street=position.xz;
     `
       )
+    if (highway) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        vMapUv=position.xz*.154;
+        vNormalMapUv=position.xz*.224;
+      `
+      )
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+        vec3 fine=texture2D(map,vMapUv.yx*2.1).rgb;
+        diffuseColor.rgb*=clamp(.75+fine*3.3,.72,1.65);
+      `
+        )
+        .replace(
+          '#include <specularmap_fragment>',
+          `#include <specularmap_fragment>
+        specularStrength*=mix(.25+patches(street*.66)*.52,1.,wetness);
+      `
+        )
+    }
     shader.fragmentShader =
       `
       varying vec2 street;
@@ -43,11 +68,12 @@ export function wetAsphalt(art, roadView, highway = false) {
         '#include <opaque_fragment>',
         `
       vec2 cells=abs(mod(street+40.,80.)-40.);
-      float across=min(cells.x,cells.y);
+      float across=${highway ? 'abs(vUv.x*6.-9.)' : 'min(cells.x,cells.y)'};
       float lane=abs(mod(across,4.)-2.);
       float wheelpath=1.-smoothstep(.08,.46,abs(lane-.84));
       float wet=patches(street*.38)*.55+patches(street*.97)*.29+patches(street*3.4)*.16;
       float pools=smoothstep(.54,.69,wet+wetness*.146-.09*wheelpath+.1*smoothstep(7.,9.,across));
+      ${highway ? 'if(vColor.r<.04){if(wetness<=.18)discard;pools=1.;outgoingLight*=2.5;}' : ''}
       vec2 smear=texture2D(normalMap,vNormalMapUv*.42).xy-.5;
       vec2 coord=gl_FragCoord.xy/resolution;
       coord.y=1.-coord.y;

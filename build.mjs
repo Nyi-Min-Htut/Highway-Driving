@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 const read = (f) => readFileSync(f, 'utf8')
@@ -8,7 +9,7 @@ const encoded = (path) => readFileSync(path).toString('base64')
 const files = {}
 for (const file of readdirSync('assets')) {
   if (file === 'walker.glb') continue // Original unmodified player kept in assets for reference.
-  if (/\.(glb|jpg|ktx2)$/.test(file)) files[file] = encoded('assets/' + file)
+  if (/\.(glb|jpg|ktx2|mp3|height)$/.test(file)) files[file] = encoded('assets/' + file)
 }
 for (const file of ['basis_transcoder.js', 'basis_transcoder.wasm']) {
   files[file] = encoded('node_modules/three/examples/jsm/libs/basis/' + file)
@@ -65,3 +66,9 @@ const html =
 const output = test ? 'test-results/test.html' : 'index.html'
 writeFileSync(output, html)
 console.log('Built ' + output + ', ' + (Buffer.byteLength(html) / 1048576).toFixed(2) + ' MiB')
+if (!test) {
+  const hash = createHash('sha256').update(html)
+  for (const file of ['app.webmanifest', 'bayline-192.png', 'bayline-512.png'])
+    hash.update(readFileSync('mobile/' + file))
+  writeFileSync('mobile/sw.js', read('src/sw.js').replace('BUILD_ID', hash.digest('hex').slice(0, 16)))
+}

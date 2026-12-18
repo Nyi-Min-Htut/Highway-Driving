@@ -115,7 +115,7 @@ try {
         !s.car.driver &&
         !s.car.door &&
         s.hero.hp === 100 &&
-        s.heat === 1 &&
+        !s.heat &&
         s.people.at(-1).look > 0
       )
     })
@@ -157,11 +157,10 @@ try {
     Object.assign(s.hero, { x: s.target.x, z: s.target.z })
     testGame.step(0.03)
   })
-  assert.equal(await page.evaluate(() => testGame.game.heat), 2)
+  assert.equal(await page.evaluate(() => testGame.game.ledger.phase), 'escape')
   await press('r')
   await page.evaluate((club) => {
     const s = testGame.game
-    s.heat = 0
     Object.assign(s.car, { x: club.x + 7, z: club.z })
     testGame.step(0.045)
   }, club)
@@ -323,6 +322,8 @@ try {
   await step(0.22)
   assert.equal(await page.evaluate(() => testGame.game.home.kind), 16)
   await shot('highlands')
+  await page.waitForFunction(() => testGame.audio.bed?.source.buffer.duration > 0)
+
   await page.keyboard.down('w')
   await step(2)
   await page.keyboard.up('w')
@@ -340,6 +341,38 @@ try {
   assert.equal(await page.evaluate(() => testGame.game.wipe), 4)
   await press('j')
   assert.ok(await page.evaluate(() => !testGame.game.trip && testGame.game.running))
+  await press('y')
+  await page.selectOption('#tourMood', '4')
+  assert.equal(await page.inputValue('#tourSky'), '4')
+  await page.selectOption('#tourCar', '20')
+  await page.click('#depart')
+  await step(1.9)
+  await shot('hybrid')
+  await press('y')
+  await page.selectOption('#tourMood', '6')
+  await page.selectOption('#tourCar', '12')
+  await page.click('#depart')
+  await page.keyboard.down('w')
+  await step(2)
+  await press(']')
+  await step(0.1)
+  assert.equal(await page.evaluate(() => testGame.game.car.gear), 2)
+  await page.keyboard.up('w')
+  await press('j')
+  await press('r')
+  await step(2)
+  await press('f')
+  await step(2.4)
+  await page.evaluate(() => {
+    const s = testGame.game,
+      p = s.hero
+    Object.assign(s.people[0], { x: p.x, z: p.z - 1.1, panic: 0, h: Math.PI })
+    p.h = 0
+  })
+  await press('2')
+  await step(0.36)
+  assert.equal(await page.evaluate(() => testGame.game.people[0].health), 56)
+  await shot('kick')
   const phone = await browser.newPage({
     viewport: { width: 844, height: 390 },
     hasTouch: true,
@@ -359,6 +392,7 @@ try {
   await phone.locator('#leaveCollection').tap()
   await phone.locator('#touchAction').tap()
   await phone.waitForFunction(() => document.getElementById('speed').hidden)
+  await phone.locator('[data-do="punch"]').tap()
   await phone.locator('#touchGun').tap()
   await phone.locator('#touchShoot').tap()
   await phone.waitForFunction(() => document.getElementById('magazine').textContent.includes('09'))
@@ -372,8 +406,6 @@ try {
   await phone.setViewportSize({ width: 390, height: 844 })
   await phone.waitForTimeout(650)
   await phone.screenshot({ path: 'test-results/portrait.png' })
-  // The earlier sidearm check starts a pursuit. Start a fresh session to
-  // test the trip controls without skipping that game's pursuit rules.
   await phone.setViewportSize({ width: 844, height: 390 })
   await phone.reload()
   await phone.waitForSelector('#loading', { state: 'detached' })

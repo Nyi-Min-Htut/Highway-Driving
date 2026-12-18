@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#071421">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="./bayline-192.png">
+<link rel="icon" href="data:,">
 <title>Bayline — Caldera City</title>
 <style>/*STYLE*/</style>
 </head>
@@ -15,7 +19,7 @@
   <span id="badge"><svg viewBox="0 0 24 24"><path d="M5 22V3m0 1c6-5 9 5 16 0v11c-7 5-10-5-16 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M6 4Q10 2 14 5T21 4V15Q17 17 13 15T6 15Z" fill="currentColor"/></svg></span>
   <span><strong id="title"></strong><span id="instruction"></span></span>
  </button>
- <div id="stats"><div id="cash"></div><div id="stars"></div><div id="escape"></div></div>
+ <div id="stats"><div id="cash"></div></div>
  <div id="target"><b id="meters"></b><svg viewBox="0 0 42 26"><path d="M3 3L21 15L39 3V11L21 24L3 11Z"/></svg></div>
  <div id="event"><strong></strong><span></span></div><div id="race"></div>
  <div id="nav">
@@ -35,18 +39,18 @@
  <div id="pistolHUD" hidden><span id="magazine"></span><small id="aimNote"></small></div>
  <div id="hostiles"><i hidden></i><i hidden></i></div>
  <button data-do="collection" id="fleetButton">CARS <kbd>L</kbd></button>
- <div id="tourBar"><button data-do="tour" id="tourButton">FREE DRIVE · Y</button><button data-do="wipe" id="wipeButton" hidden></button></div><div id="prompt"></div>
+ <div id="tourBar"><span id="roomStatus" hidden></span><button data-do="tour" id="tourButton">FREE DRIVE · Y</button><button data-do="wipe" id="wipeButton" hidden></button></div><div id="shifter" hidden><button data-do="lowerGear">− Gear</button><button data-do="raiseGear">+ Gear</button></div><div id="melee" hidden><button data-do="punch">1 Punch</button><button data-do="kick">2 Kick</button><button data-do="block">3 Block</button><button data-do="dodge">4 Dodge</button><meter id="stamina" min="0" max="100" value="100"></meter></div><div id="prompt"></div>
  <div id="guide"></div>
  <button data-do="pause" id="pause" aria-label="Pause game">Ⅱ</button>
  <div id="mobile">
   <div id="sidearm"><button data-do="camera" id="touchView">VIEW</button><button id="touchGun" data-do="weapon">DRAW</button><button id="touchAim" data-do="aim">AIM</button><button id="touchShoot" data-do="fire">FIRE</button></div>
-  <div class="touchLeft"><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="brake" id="touchBrake">DRIFT</button></div>
-  <div class="touchRight"><button id="touchAction" data-do="interact">EXIT</button><button data-key="fast">⚡</button><button data-key="down">▼</button><button data-key="up">▲</button></div>
+  <div class="touchLeft"><button data-key="left">◀</button><button data-key="right">▶</button></div>
+  <div class="touchRight"><button id="touchAction" data-do="interact">EXIT</button><button data-key="fast">⚡</button><button data-key="down">▼</button><button data-key="brake" id="touchBrake">DRIFT</button><button data-key="up">▲</button></div>
  </div>
  <div id="failed"></div>
 </main>
 <section id="collection" aria-label="Car collection" hidden>
- <header><div><div class="kicker" id="edition"></div><h1 id="model"></h1><div id="layout"></div></div>
+ <header><div><div class="kicker" id="edition"></div><h1 id="model"></h1><div id="layout"></div><div id="sizeLine"></div></div>
  <button data-do="leaveCollection" id="leaveCollection" aria-label="Close collection">×</button></header>
  <div id="ratings"><label>Top speed<span><i id="pace"></i></span></label><label>Acceleration<span><i id="launch"></i></span></label><label>Grip<span><i id="handling"></i></span></label></div>
  <button class="switch" data-do="previousCar" id="previousCar" aria-label="Previous car">‹</button>
@@ -60,11 +64,12 @@
  <div id="tourMenu" class="view" hidden>
 <section><div class="kicker">North circuit / Caldera</div><h1>Free Drive</h1>
 <p id="journey"></p>
-<label>Departure<select id="tourRoute"></select></label>
+<label>Driving mood<select id="tourMood"></select></label><label>Departure<select id="tourRoute"></select></label>
 <label>Vehicle<select id="tourCar"></select></label>
 <label>Start time<select id="tourHour"></select></label>
 <label>Weather<select id="tourSky"></select></label></section>
 <section><div class="kicker">Drive settings</div>
+<label>Multiplayer room<input id="roomCode" autocomplete="off" maxlength="16" placeholder="3–16 letters or digits · blank for solo" spellcheck="false"></label>
 <label>Traffic<select id="tourTraffic"></select></label>
 <label>Graphics<select id="tourQuality"></select></label>
 <label>Wipers<select id="tourWipe"></select></label>
@@ -75,7 +80,7 @@
   <section><div class="kicker">PAUSED</div>
    <h1 id="pauseTitle"></h1><p id="summary"></p>
    <div class="choices">
-    <button data-do="tour">Free Drive <kbd>Y</kbd></button><button data-do="collection">Car collection <kbd>L</kbd></button>
+    <button id="installApp" hidden>Install Bayline</button><button data-do="tour">Free Drive <kbd>Y</kbd></button><button data-do="collection">Car collection <kbd>L</kbd></button>
     <button data-do="map">City map <kbd>M</kbd></button>
     <button data-do="ledger" id="blackLedger"></button>
     <button data-do="jobs" id="jobs"></button>

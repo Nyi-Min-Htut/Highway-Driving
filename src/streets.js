@@ -202,7 +202,7 @@ export const jobs = [
     steps: [
       [-161, 120, 'Meet the crew'],
       [-314, 202, 'Pick up the getaway car', 'swap'],
-      [-3, -112, 'Lose the patrol and reach the coast', 'escape'],
+      [-3, -112, 'Reach the coast', 'escape'],
     ],
   },
   {

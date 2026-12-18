@@ -1,7 +1,12 @@
+import { specs } from './fleet.js'
 import { cabins } from './access.js'
 import { T, V, texture, canvas } from './render.js'
 import { offset, dist, clamp } from './streets.js'
 
+function rearTire(c, side) {
+  const m = specs[c.kind]
+  return offset(c, c.h, (side * m.rearTrack) / 2, -m.bias - m.wheelbase / 2)
+}
 export function haloTexture() {
   return texture(
     canvas(128, 128, (c) => {
@@ -23,7 +28,7 @@ export function haloTexture() {
 export function roadEffects(scene) {
   const glow = haloTexture()
   const haze = []
-  const puff = (p, y, smoke, spray) => {
+  const puff = (p, y, smoke, spray, dust = false) => {
     const item = haze.find((a) => !a.sprite.visible)
     if (!item) return
     const m = item.sprite
@@ -36,7 +41,7 @@ export function roadEffects(scene) {
     m.position.set(p.x, y, p.z)
     m.scale.setScalar(smoke ? 1.45 : 1.22)
     m.material.opacity = smoke ? 0.79 : spray ? 0.26 : 0.48
-    m.material.color.set(smoke ? 0x3e4349 : 0xe2e1dd)
+    m.material.color.set(dust ? 0xb58c65 : smoke ? 0x3e4349 : 0xe2e1dd)
     m.visible = true
   }
   for (let i = 0; i < 50; i++) {
@@ -60,6 +65,9 @@ export function roadEffects(scene) {
     scene.add(mesh)
     return { mesh, spark, velocity: V(), life: 0 }
   })
+  const leaf = new T.MeshLambertMaterial({ color: 0x918039 }),
+    stone = new T.MeshLambertMaterial({ color: 0x796358 })
+  let nextTrail = 0
   function scatter(hit) {
     paint.color.set(hit.color)
     const speed = Math.min(1, hit.speed / 34)
@@ -68,6 +76,8 @@ export function roadEffects(scene) {
         m = d.mesh
       const side = (Math.random() - 0.5) * 13 * speed
       const out = 2 + Math.random() * 5 * speed
+      m.material = d.spark ? sparks : i % 2 ? paint : glass
+      d.ground = 0.058
       m.position.set(hit.x - hit.nx * 0.22, 0.35 + Math.random() * 0.54, hit.z - hit.nz * 0.22)
       d.velocity.set(
         side * hit.nz - out * hit.nx,
@@ -113,13 +123,42 @@ export function roadEffects(scene) {
     }
     if ((c?.braking || c?.slip > 6) && Math.abs(c.v) > 6 && s.time >= nextMist) {
       nextMist = s.time + 0.047
-      for (const side of [-1, 1]) puff(offset(c, c.h, side * 0.9, -1.58), c.y + 0.19, false)
+      for (const side of [-1, 1]) puff(rearTire(c, side), c.y + 0.19, false)
+    }
+    if (c && s.trip?.place && s.time > nextTrail && Math.abs(c.v) > 4 && !c.air) {
+      const gravel = c.ride?.wheels.some((w) => ['Gravel', 'Dirt'].includes(w.type))
+      const shoulder = Math.abs(s.trip.place.r) > 7.1
+      const splash = c.ride?.wheels.some((w) => w.water)
+      if (splash)
+        for (const w of c.ride.wheels)
+          if (w.water)
+            for (let i = 0; i < 4; i++)
+              puff(offset(c, c.h, w.x * (1 + i * 0.23), w.z), c.y + 0.15 + i * 0.115, false, c)
+      nextTrail = s.time + (gravel || splash ? 0.055 : 0.15)
+      for (const side of [-1, 1]) {
+        const p = rearTire(c, side)
+        if (gravel && s.rain < 0.2) puff(p, c.y + 0.14, false, c, true)
+        if (!gravel && !shoulder) continue
+        const d = debris.find((d) => !d.spark && !d.mesh.visible)
+        if (!d) continue
+        d.mesh.visible = true
+        d.mesh.material = gravel ? stone : leaf
+        d.mesh.position.set(p.x, c.y + 0.096, p.z)
+        d.mesh.scale.set(0.063, gravel ? 0.045 : 0.01, gravel ? 0.045 : 0.121)
+        d.velocity.set(
+          side * 1.4 - c.v * 0.1 * Math.sin(c.h),
+          1.4 + 2 * Math.random(),
+          c.v * 0.1 * Math.cos(c.h)
+        )
+        d.life = 0.55
+        d.ground = c.y + 0.03
+      }
     }
     if (s.rain > 0.25 && s.time >= nextSpray) {
       nextSpray = s.time + 0.073
       for (const car of s.cars) {
         if (!car.active || car.air || Math.abs(car.v) < 9 || dist(car, s.player) > 29) continue
-        for (const side of [-1, 1]) puff(offset(car, car.h, side * 0.86, -1.62), car.y + 0.146, false, car)
+        for (const side of [-1, 1]) puff(rearTire(car, side), car.y + 0.146, false, car)
       }
     }
     if (s.time >= nextSmoke) {
@@ -148,8 +187,8 @@ export function roadEffects(scene) {
       }
       v.y -= 14 * dt
       m.position.addScaledVector(v, dt)
-      if (m.position.y < 0.058) {
-        m.position.y = 0.058
+      if (m.position.y < d.ground) {
+        m.position.y = d.ground
         v.y = Math.abs(v.y) * 0.32
         v.x *= 0.54
         v.z *= 0.54
