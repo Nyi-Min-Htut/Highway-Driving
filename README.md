@@ -79,7 +79,7 @@ The 11.6 km highway connects the two northern city exits. Eight departure points
 
 Stop beyond the white line at a fuel or garage canopy to service the car. **G** opens the garage while stopped. Fuel and charging are accelerated for play. Discoveries pay $75, each kilometre pays $125, and 3 km unlocks Summit Touring. Select the optional clean drive to earn $400 for 2 km without damage.
 
-**Simulation** disables boost and enables manual shifting in the R34. Use the bracket keys or gear buttons. The clutch is automatic. Free Drive uses per-wheel suspension, tire load, braking and traction. City driving uses the same engine and tire model with 6% extra drive force and assisted braking. Simulation fuel and EV charge use estimates of wheel work and drivetrain losses. Other combustion modes use faster distance-based fuel consumption.
+**Simulation** disables boost and enables manual shifting in the R34. Use the bracket keys or gear buttons. The clutch is automatic. Free Drive uses per-wheel suspension, tire load, braking and traction. City and highway driving share the same engine, tire and steering calculations. City braking is assisted. The game limits top speed using both the gearing reference and power per tonne. Models without reference powertrain data use estimated power, torque and wheel force. Simulation fuel and EV charge use estimates of wheel work and drivetrain losses. Other combustion modes use faster distance-based fuel consumption.
 
 On foot, holster with **E** and face a nearby pedestrian. A punch or kick connects around the middle of its animation. Watch the stamina bar and time your block or dodge against a counter. Walk away or use **F** to enter a nearby vehicle.
 
@@ -103,12 +103,12 @@ Dimensions and powertrain targets for the six priority variants come from the pr
 
 | Model | Mass (kg) | Wheelbase (m) | Transmission | Simulated 0–100 km/h (s) |
 | --- | ---: | ---: | --- | ---: |
-| Skyline R34 | 1,560 | 2.665 | 6MT | 5.06 |
-| GT-R R35 | 1,753 | 2.776 | 6-speed DCT | 3.79 |
-| Century G60 | 2,370 | 3.090 | eCVT | 9.06 |
-| Fit GE6 | 1,010 | 2.500 | CVT | 13.95 |
-| Huracán EVO | 1,550 | 2.620 | 7-speed DCT | 2.99 |
-| YU7 Max | 2,405 | 3.000 | Single-speed EV | 3.64 |
+| Skyline R34 | 1,560 | 2.665 | 6MT | 5.67 |
+| GT-R R35 | 1,753 | 2.776 | 6-speed DCT | 4.09 |
+| Century G60 | 2,370 | 3.090 | eCVT | 9.78 |
+| Fit GE6 | 1,010 | 2.500 | CVT | 15.19 |
+| Huracán EVO | 1,550 | 2.620 | 7-speed DCT | 3.34 |
+| YU7 Max | 2,405 | 3.000 | Single-speed EV | 4.16 |
 
 These are repeatable game timings from the Ocean Drive departure with no traffic, upgrades, rain or boost, automatic shifts and 0.01 second simulation steps. They measure the current tuning, with no manufacturer validation.
 
@@ -150,7 +150,7 @@ The renderer uses WebGL 2. Distant vehicles use simplified meshes. If the frame 
 
 ## Credits
 
-The combustion mix layers synthesized sounds with [Engine.wav by CogFireStudios](https://freesound.org/people/CogFireStudios/sounds/421001/) (CC0). The turbo release follows pressure and throttle changes. The recording is shared across combustion vehicles.
+The combustion mix layers synthesized sounds with [Engine.wav by CogFireStudios](https://freesound.org/people/CogFireStudios/sounds/421001/) (CC0). The turbo release follows pressure and throttle changes. The recording adds texture to per-model exhaust pulses driven by cylinder count and RPM. Electric drive sound is reserved for the YU7 and the Century G60 when the gas engine is off. Music stays off until you choose a radio station. Run `node tests/audio.mjs` to check the mix in Chrome.
 
 The R34 by [ARjun.JS](https://sketchfab.com/3d-models/gtr-r34-f040d64eefbb41fc9766aef2fd1f0f0a) and mountain trees by evolveduk are adapted under CC BY 4.0. The highway uses [Poly Haven asphalt](https://polyhaven.com/a/asphalt_02), [mossy rock](https://polyhaven.com/a/mossy_rock) and adapted elevation data from the Kalaw area.
 

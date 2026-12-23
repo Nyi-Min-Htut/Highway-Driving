@@ -135,6 +135,29 @@ for (const [id, length, width, height, wheelbase, mass, radius] of [
   Object.assign(m, { length, width, height, wheelbase, mass, radius })
   if (id >= 7) m.weight = mass / 1550
 }
+// Gameplay estimates for vehicles without a reference powertrain.
+// Peak kW, Nm, driven axle and first-gear wheel force ceiling in newtons.
+for (const [id, kw, nm, drive, launchForce] of [
+  [0, 275, 370, 'RWD', 8600],
+  [1, 143, 230, 'FWD', 6900],
+  [2, 155, 310, 'AWD', 7600],
+  [3, 225, 380, 'AWD', 9500],
+  [4, 241, 460, 'RWD', 8200],
+  [5, 118, 218, 'RWD', 6000],
+  [6, 115, 190, 'FWD', 5600],
+  [7, 252, 365, 'RWD', 8400],
+  [8, 375, 650, 'RWD', 10800],
+  [9, 441, 750, 'AWD', 11500],
+  [10, 420, 900, 'RWD', 8450],
+  [11, 206, 460, 'RWD', 6600],
+  [14, 96, 155, 'FWD', 5400],
+  [15, 106, 176, 'FWD', 5900],
+  [17, 245, 510, 'AWD', 9000],
+  [18, 136, 380, 'RWD', 9500],
+  [19, 150, 450, 'RWD', 11200],
+])
+  Object.assign(specs[id], { kw, nm, drive, launchForce })
+
 // Front track, rear track, axle midpoint relative to the body center (+Z aft),
 // nominal tire section and rim diameter in inches.
 const stance = [
@@ -202,6 +225,12 @@ export function hubPosition(model, front, side) {
 // Dedicated metre-scale model. The mirrors extend beyond the reference body width.
 Object.assign(specs[12], { sx: 1, sy: 1, sz: 1, series: 'R34 V-Spec II', rhd: true })
 Object.assign(specs[16], { kWh: 101.7, speed: 253 / 3.6 })
+// Keep the gearing reference separate from the playable speed limit (m/s).
+for (const model of specs) {
+  model.weight = model.mass / 1550
+  const powerPerTonne = (1000 * model.kw) / model.mass
+  model.speedLimit = Math.min(0.84 * model.speed, 20 + 0.14 * powerPerTonne)
+}
 export const showroom = [0, ...models.slice(0, 11).map((_, i) => i + 7), 20, 21, 22]
 export const modelName = (kind) =>
   specs[kind].name + (kind === 12 || kind === 13 || kind >= 20 ? ' ' + specs[kind].series : '')

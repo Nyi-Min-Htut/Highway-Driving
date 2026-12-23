@@ -49,37 +49,26 @@ export function corner(c, dt, grip, rain, sand, handbrake, longitudinal) {
   const speed = Math.abs(c.v),
     v = Math.min(48, speed)
   const traction = (1 - 0.28 * rain) * (sand ? 0.67 : 1) * (1 - 0.32 * c.axle)
-  const { drive, weight = 1, sz = 1 } = specs[c.kind]
-  // Long wheelbases respond more slowly. A front-drive car uses some of
-  // its cornering grip to pull itself out of a bend under power.
-  const power = c.throttle || 0
-  const push = drive === 'FWD' ? 1 - 0.19 * power * Math.min(1, v / 16) : 1
-  const lock = ((1.99 - 0.022 * v) * push) / sz
-  const rearSlip = drive === 'RWD' ? power * Math.abs(c.turn) * Math.min(1, v / 14) : 0
-  const input = clamp(c.turn + c.pull * Math.min(v / 12, 1), -1, 1)
-  let target = input * clamp(c.v / 5.7, -1, 1) * lock * (handbrake ? 1.46 : 1) * (0.67 + 0.33 * traction)
+  const { drive, weight } = specs[c.kind]
+  const input = c.ride.input
+  const rearSlip = drive === 'RWD' ? c.throttle * Math.abs(input) * Math.min(1, v / 14) : 0
   // Rear lock initiates rotation. Ease the tires back into grip on release.
   const kick = handbrake && v > 5 && Math.abs(input) > 0.12 && !c.air
   c.drift = approach(c.drift || 0, kick ? 1 : 0, kick ? 16 : v < 5 || input * c.yaw < 0 ? 11 : 3.5, dt)
   const highway = clamp((speed - 10) / 18, 0, 1) * (1 - c.drift)
-  if (c.physical) {
-    const limit = ((c.ride.grip * 9.81) / Math.max(4, v)) * (handbrake ? 1.6 : 1)
-    // Keep small taps proportional even when the tires hit the grip limit.
-    const assist = highway * (1 - 0.45 * rain) * (sand ? 0.4 : 1)
-    const responsiveLimit = limit * (1 + 0.85 * assist) * (1 - highway * (1 - Math.abs(input)))
-    const requested = (c.v * Math.tan(c.ride.steer)) / c.ride.base
-    const rotation = input * Math.sign(c.v) * Math.min(1.85, 34 / Math.max(v, 5))
-    target = clamp(requested, -responsiveLimit, responsiveLimit) * (1 - c.drift) + rotation * c.drift
-  }
-  if (!handbrake) {
-    // Soften small corrections most, preserving full steering on tight bends.
-    target *= 1 - highway * (0.36 - 0.24 * Math.abs(input))
-    if (!c.physical) target *= 1 - highway * 0.27
-  }
-  c.yaw = approach(c.yaw, target, ((handbrake ? 19 : 22 + 9 * highway) * traction) / Math.sqrt(weight), dt)
+  // Wheelbase determines the turning circle. At speed, cap rotation by available tire grip.
+  const { base, steer, grip: lateralGrip } = c.ride
+  const requested = (c.v * Math.tan(steer)) / base
+  const limit = (lateralGrip * 9.81) / Math.max(4, speed)
+  const assist = (0.48 + 0.28 * highway) * (1 - 0.45 * rain) * (sand ? 0.4 : 1)
+  const maxYaw = limit * (1 + assist) * (1 - (0.55 + 0.45 * highway) * (1 - Math.abs(input)))
+  const rotation = input * Math.sign(c.v) * Math.min(1.85, 34 / Math.max(v, 5))
+  const target = clamp(requested, -maxYaw, maxYaw) * (1 - c.drift) + rotation * c.drift
+  const response = ((handbrake ? 19 : 34 + 6 * highway) * traction) / Math.sqrt(weight)
+  c.yaw = approach(c.yaw, target, response, dt)
   c.h = angle(c.h + c.yaw * dt * (c.air ? 0.07 : 1))
   const delta = angle(c.h - c.dir)
-  const recovery = grip * (1 + highway) * traction * (1 - 0.32 * rearSlip)
+  const recovery = grip * (1.53 + 0.8 * highway) * traction * (1 - 0.32 * rearSlip)
   c.dir = angle(c.dir + delta * (1 - Math.exp(-dt * (recovery + (2.1 - recovery) * c.drift))))
   c.slip = Math.abs(Math.sin(delta)) * v
   if (c.ride && !c.air) {
@@ -98,7 +87,6 @@ export function corner(c, dt, grip, rain, sand, handbrake, longitudinal) {
 export function resetDrive(c) {
   Object.assign(c, {
     ride: null,
-    physical: false,
     pressure: 0,
     requestGear: 0,
     throttle: 0,

@@ -181,3 +181,34 @@ test('Showroom cars limit body movement and settle after a hard accelerating tur
     assert.ok(Math.abs(ride.roll) < 0.008 && Math.abs(ride.pitch) < 0.002, specs[id].name)
   }
 })
+
+test('every vehicle has a lower speed limit and distinct power and mass affect launches', () => {
+  for (const [kind, m] of specs.entries()) {
+    assert.ok(m.mass > 0 && m.nm > 0 && m.kw > 0, m.name)
+    assert.ok(m.speedLimit > 0 && m.speedLimit <= m.speed * 0.84, m.name)
+    const c = createCar(0, 0, 0, kind, 0)
+    const ride = contacts(c, null, 0.01, 0, 1, false, false, false)
+    assert.ok(Number.isFinite(ride.drive) && ride.drive > 0, m.name)
+  }
+  const speedAfter = (id) => {
+    const s = setup(id)
+    run(s, 400, { up: true })
+    return s.car.v
+  }
+  assert.ok(speedAfter(7) > speedAfter(10))
+  assert.ok(speedAfter(13) > speedAfter(12))
+  assert.ok(speedAfter(16) > speedAfter(15))
+})
+
+test('short steering taps change course promptly under power without oversteering at speed', () => {
+  for (const id of showroom) {
+    const s = setup(id)
+    s.car.v = 16
+    run(s, 10, { up: true, right: true })
+    assert.ok(s.car.dir > 0.016 && s.car.dir < 0.04, specs[id].name)
+    const fast = setup(id)
+    fast.car.v = 32
+    run(fast, 10, { up: true, right: true })
+    assert.ok(fast.car.dir > 0 && fast.car.dir < s.car.dir, specs[id].name)
+  }
+})

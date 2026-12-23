@@ -85,7 +85,7 @@ function init(c, m) {
 
 // Coupled sprung body and four unsprung masses, integrated about static
 // equilibrium. Positive local z points forward, x to the right.
-export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
+export function contacts(c, q, dt, rain, demand, brake, handbrake, sport) {
   const m = specs[c.kind],
     a = c.ride?.kind === c.kind ? c.ride : init(c, m)
   const { wheels, mass, sprung, unsprung, base, track, k, damping } = a
@@ -99,7 +99,8 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
     step = dt / count
   const down = speed ** 2 * (c.kind === 22 ? 1.05 : c.kind === 13 ? 0.53 : 0.06)
   const rest = (sprung * 9.81) / 4
-  const steer = (c.turn * (sport ? 0.68 : 0.61)) / (1 + speed * speed * 0.0021)
+  const input = clamp(c.turn + c.pull * Math.min(speed / 12, 1), -1, 1)
+  const steer = (input * (sport ? 0.68 : 0.61)) / (1 + speed * speed * 0.0021)
   const turnRadius = base / Math.max(0.001, Math.tan(Math.abs(steer)))
   const cg = m.height ? m.height * 0.36 : 0.56
   a.bump = 0
@@ -153,7 +154,7 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
     braking = 0,
     grip = 0
   const powered = m.drive || 'RWD',
-    torque = m.nm || 355
+    torque = m.nm
   const gear = Math.max(1, c.gear)
   const reduction =
     m.gearbox === 'EV'
@@ -161,9 +162,12 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
       : m.gearbox?.includes('CVT')
         ? clamp(107 / (speed + 3), 2.3, 16)
         : [0, 13.6, 9, 6.6, 5, 3.9, 3.15, 2.65][gear]
-  const peak = m.kw || m.accel * 21
+  const launchForce = m.launchForce ?? Infinity
+  const peak = m.kw
   const drive =
-    Math.min((torque * reduction * 0.93) / radius, (peak * 930) / Math.max(speed, 1)) *
+    demand *
+    (m.gearbox?.includes('CVT') ? 0.93 : 0.87) *
+    Math.min(launchForce, (torque * reduction * 0.93) / radius, (peak * 930) / Math.max(speed, 1)) *
     (c.shift > 0 ? 0.53 : 1)
   for (const w of wheels) {
     const rough = w.type === 'Gravel' || w.type === 'Dirt'
@@ -173,13 +177,15 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
     w.grip = mu * w.load * (w.water ? 1 - rain * clamp(speed / 85, 0, 0.42) : 1)
 
     const driven = powered === 'AWD' || (powered === 'FWD' ? w.z > 0 : w.z < 0)
-    const request = gas && driven && !brake && !handbrake ? drive / (powered === 'AWD' ? 4 : 2) : 0
-    const demand = handbrake && w.z < 0 ? mass * 5 : brake ? mass * (w.z > 0 ? 3.94 : 2.45) : 0
+    const request = driven && !brake && !handbrake ? drive / (powered === 'AWD' ? 4 : 2) : 0
+    const brakeDemand = handbrake && w.z < 0 ? mass * 5 : brake ? mass * (w.z > 0 ? 3.94 : 2.45) : 0
     const slip = (w.omega * radius - c.v) / Math.max(2, speed)
-    w.abs = brake && speed > 2 && (Math.abs(slip) > 0.14 || demand > w.grip)
-    w.tc = request > w.grip
-    w.brakeForce = Math.min(demand, w.grip * (w.abs ? 0.95 : 1))
-    w.driveForce = Math.min(request, w.grip * (w.tc ? 0.97 : 1))
+    w.abs = brake && speed > 2 && (Math.abs(slip) > 0.14 || brakeDemand > w.grip)
+    // Leave lateral grip for steering, especially during an AWD launch.
+    const driveLimit = w.grip * (0.83 - 0.12 * Math.abs(c.turn))
+    w.tc = request > driveLimit
+    w.brakeForce = Math.min(brakeDemand, w.grip * (w.abs ? 0.95 : 1))
+    w.driveForce = Math.min(request, driveLimit)
     // Reserve only the unused portion of the tire friction circle for turning.
     w.lateralLimit = Math.sqrt(Math.max(0, w.grip ** 2 - (w.driveForce - w.brakeForce) ** 2))
     grip += w.lateralLimit
@@ -199,6 +205,7 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
   a.brake = braking / mass
   a.drag = drag / mass
   a.grip = clamp(grip / (mass * 9.81), 0.03, 1.3)
+  a.input = input
   a.steer = steer
   return a
 }

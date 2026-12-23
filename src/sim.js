@@ -802,8 +802,8 @@ export class Game {
       gas = Number(!!k.up) - Number(!!k.down)
     // Ease into lock at speed while keeping release and countersteer responsive.
     const speedFactor = clamp((v - 5) / 22, 0, 1)
-    const engage = this.trip ? 22 : 18 - 6 * speedFactor
-    const rate = !turn ? 30 : turn * c.turn < 0 ? 34 : engage
+    const engage = 32 - 6 * speedFactor
+    const rate = !turn ? 40 : turn * c.turn < 0 ? 46 : engage
     c.turn = approach(c.turn, turn, rate / Math.pow(m.weight || 1, 0.25), dt)
     c.reverseDelay = Math.max(0, c.reverseDelay - dt)
     if (!gas) c.reverseDelay = 0
@@ -814,33 +814,30 @@ export class Game {
     c.boosting = !!(this.trip?.mood !== 6 && k.fast && gas > 0 && c.v > 6 && this.boost > 0 && !k.brake)
     this.boost = clamp(this.boost + dt * (c.boosting ? -29 : k.fast ? 0 : 7.4), 0, 100)
     const condition = (1 - 0.44 * clamp(1 - c.hp / 61, 0, 1)) * (1 - 0.19 * c.axle)
-    const speed = m.speed * (1 + this.save.engine * 0.04) * condition
+    const speed = m.speedLimit * (1 + this.save.engine * 0.04) * condition
     const boost = c.boosting ? 1.12 : 1
     const tour = this.trip,
       road = tour && locate(c),
       type = onSpur(road) ? 'Gravel' : road ? surface(road.d) : 'Asphalt'
     const loose = type === 'Gravel' || type === 'Dirt'
-    c.physical = !!tour
     c.manual = tour?.mood === 6
-    transmission(c, dt, speed, gas)
-    const a = contacts(c, road, dt, this.rain, gas, braking, !!k.brake, tour?.mood === 2)
+    transmission(c, dt, m.speed, gas)
     if (m.engine?.includes('Turbo')) {
       const load = c.throttle * clamp((c.rpm - 1550) / 2500, 0, 1)
       c.pressure = approach(c.pressure, load, load > c.pressure ? 3.1 : 8, dt)
     }
-    // Both modes use wheel torque and tire load. City driving gets a small arcade assist.
+    // Apply pedal, engine and shift limits before the tire friction calculation.
+    const torque = m.engine?.includes('Turbo') ? 0.68 + 0.32 * c.pressure : 1
+    const limited = c.manual && m.gearbox === '6MT' && c.rpm > m.redline - 80
+    const demand =
+      accelerating && !limited ? c.throttle * condition * torque * boost * (1 + this.save.engine * 0.05) : 0
+    const a = contacts(c, road, dt, this.rain, demand, braking, !!k.brake, tour?.mood === 2)
     if (braking || k.brake) {
       const force = tour ? a.brake + a.drag : (k.brake && turn && v > 6 ? 5 : 11.5) * (1 - 0.31 * this.rain)
       c.v = Math.sign(c.v) * Math.max(0, v - force * dt)
       if (!c.v && oldSpeed && braking) c.reverseDelay = 0.19
     } else if (gas) {
-      const torque = m.engine?.includes('Turbo') ? 0.68 + 0.32 * c.pressure : 1
-      const limited = c.manual && m.gearbox === '6MT' && c.rpm > m.redline - 80
-      const assist = tour ? 1 : 1.06
-      const drive = limited
-        ? 0
-        : a.drive * condition * torque * boost * assist * (1 + this.save.engine * 0.05)
-      const acceleration = drive * c.throttle - a.drag
+      const acceleration = a.drive - a.drag
       c.v = gas * Math.max(0, v + dt * (gas < 0 ? Math.min(3.6, acceleration) : acceleration))
     } else {
       const coast = tour ? a.drag + (m.kWh ? 1.32 : 0.62) : 1.25 + 0.032 * v

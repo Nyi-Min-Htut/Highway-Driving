@@ -191,7 +191,6 @@ async function run() {
         if (name === 'depart') {
           tip = 0
           cam = [1, 1, 0, 0, 3, 0, 0, 0][game.trip.mood]
-          if (game.trip.mood === 0) audio.channel = 3
         }
         quality = tripQuality[game.trip.quality]
         slow = smooth = 0
