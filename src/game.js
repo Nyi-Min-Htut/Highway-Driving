@@ -1,4 +1,4 @@
-import { mobileInstall } from './mobile.js'
+import { enableOfflinePlay } from './mobile.js'
 import { convoy } from './convoy.js'
 import { attempt } from './melee.js'
 import { highway } from './highway.js'
@@ -11,10 +11,10 @@ import { seated, cabins } from './access.js'
 import { actor } from './actor.js'
 import { startLedger, trace, fire, toggleSidearm, reload, targetRival } from './ledger.js'
 import { makeEncounter } from './streetlife.js'
-import { createRenderer } from './render.js'
+import { T, createRenderer } from './render.js'
 import { makeCity } from './city.js'
 import { vehicleFactory } from './models.js'
-import { person } from './people.js'
+import { distantCrowd, person } from './people.js'
 import { loadArt } from './assets.js'
 import { Game, defaultSave, colors } from './sim.js'
 import { garageSites, angle, approach, dist, clamp, offset } from './streets.js'
@@ -73,11 +73,11 @@ const actions = {
   KeyU: 'cinematic',
 }
 async function run() {
-  mobileInstall()
+  enableOfflinePlay()
   const mobile = matchMedia('(pointer:coarse)').matches
   const lightweight = mobile || navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4
-  const nativeQuality = lightweight ? 0.68 : 1
-  const tripQuality = [0.62, Math.min(nativeQuality, 0.82), 1]
+  const nativeQuality = lightweight ? 0.62 : 1
+  const tripQuality = [lightweight ? 0.5 : 0.62, Math.min(nativeQuality, 0.82), 1]
   await Promise.all(
     ['16px Script', '700 16px Cond', '800 16px Barlow', '16px Race', '600 16px Barlow'].map((f) =>
       document.fonts.load(f)
@@ -94,7 +94,7 @@ async function run() {
     vehicles: fleet,
     streetCube,
     rearTexture,
-  } = createRenderer(lightweight)
+  } = createRenderer(lightweight, nativeQuality)
   const art = await loadArt(renderer, lightweight)
   const carMesh = vehicleFactory(art, streetCube, rearTexture, lightweight)
   const city = makeCity(scene, art, roadView),
@@ -141,6 +141,7 @@ async function run() {
   const hero = person(scene, art)
   const guards = [actor(scene, art, 'rival', 1), actor(scene, art, 'rival', 2)]
   const encounter = makeEncounter(scene, art, hero, guards)
+  const crowd = lightweight ? distantCrowd(scene, game.people.length + game.cars.length) : null
   const people = []
   const vehicles = new Map()
   const shop = collection(game),
@@ -669,9 +670,36 @@ async function run() {
     camera.updateProjectionMatrix()
     return h
   }
+  const frustum = new T.Frustum(),
+    projection = new T.Matrix4(),
+    bounds = new T.Sphere()
+  function outsideView(p, radius) {
+    bounds.center.set(p.x, (p.y || 0) + 1, p.z)
+    bounds.radius = radius
+    return !frustum.intersectsSphere(bounds)
+  }
   function frame(dt) {
     const p = game.player
     if (game.trip) game.trip.citySide = p.x < -240 ? 1 : 0
+    const h = cameraStep(dt)
+    const inside = game.car && cam === 3 && !keys.look && !showcase
+    if (game.trip?.place && !inside && !showcase && (!game.access || game.access.stage === 'approach')) {
+      const q = game.trip.place
+      camera.position.y += q.y
+      const slope = q.grade * Math.cos(h - q.h)
+      camera.position.y -=
+        slope * ((p.x - camera.position.x) * Math.sin(h) - (p.z - camera.position.z) * Math.cos(h))
+      camera.rotation.x += slope
+    }
+    const fast = lightweight && quality <= 0.7
+    // The mirror needs objects behind us. Only cull against a single camera in exterior views.
+    const cull = fast && !inside
+    if (cull) {
+      camera.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(
+        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      )
+    }
     scenery(game.trip, quality, game.player, game.time, game.rain)
     $('shifter').hidden = !(game.trip?.mood === 6 && game.car?.kind === 12)
     if (game.car) game.car.clock = game.trip?.clock
@@ -682,7 +710,8 @@ async function run() {
     for (const worldCar of game.cars) {
       const c = shopping && worldCar === game.car ? shop.car : worldCar
       const distance = dist(c, p)
-      const vis = c.active && distance < 161
+      const vis =
+        c.active && distance < (fast ? 104 : 161) && (!cull || c === game.car || !outsideView(c, 5))
       let m = vehicles.get(worldCar)
       if (!vis) {
         if (m) m.g.visible = false
@@ -705,7 +734,7 @@ async function run() {
         game.trip?.cover ? 0 : game.rain,
         lightweight && quality <= 0.7 && !shopping && !showcase && !game.access && c === game.car
       )
-      if (c.driver && !c.parked && distance < 23) {
+      if (c.driver && !c.parked && distance < (fast ? 12 : 23)) {
         const driver = driverFor(c.driver)
         driver.root.visible = true
         const pose = c.driver.pose ? c.driver : seated(c)
@@ -717,31 +746,29 @@ async function run() {
       const pose = game.car && !game.access ? seated(game.car) : game.hero
       hero.move(pose, game.time, dt, game.trip ? (locate(pose)?.y ?? city.ground(pose)) : city.ground(pose))
     }
+    crowd?.begin()
     for (let i = 0; i < game.people.length; i++) {
       const a = game.people[i]
-      if (dist(a, p) >= 64) {
+      const distance = dist(a, p)
+      if (distance >= (fast ? 49 : 64) || (cull && outsideView(a, 2))) {
         if (people[i]) people[i].root.visible = false
+        continue
+      }
+      if (fast && distance > 14 && !a.pose && !a.down) {
+        if (people[i]) people[i].root.visible = false
+        crowd.add(a, i, city.ground(a))
         continue
       }
       const m = (people[i] ??= a.look ? driverFor(a) : person(scene, art, i))
       m.root.visible = true
       m.move(a, game.time, dt, city.ground(a))
     }
+    crowd?.finish()
     encounter(game, dt)
-    const h = cameraStep(dt)
-    const inside = game.car && cam === 3 && !keys.look && !showcase
-    if (game.trip?.place && !inside && !showcase && (!game.access || game.access.stage === 'approach')) {
-      const q = game.trip.place
-      camera.position.y += q.y
-      const slope = q.grade * Math.cos(h - q.h)
-      camera.position.y -=
-        slope * ((p.x - camera.position.x) * Math.sin(h) - (p.z - camera.position.z) * Math.cos(h))
-      camera.rotation.x += slope
-    }
-    city.update(game.time, p, game.day * (1 - game.rain * 0.46))
+    city.update(game.time, p, game.day * (1 - game.rain * 0.46), fast)
     effects(game, dt, showcase)
     draw(p, game.day, game.rain, inside, game.trip)
-    if (!game.cinematic && !showcase) updateHUD(game, camera, h, tip > 0)
+    if (!game.cinematic && !showcase) updateHUD(game, camera, h, tip > 0, fast)
     if (!game.cinematic && !showcase) journeyHUD(game, inside)
     $('melee').hidden = !!(game.car || game.hero.armed || game.access || showcase)
     $('stamina').value = game.hero.stamina ?? 100
@@ -769,8 +796,8 @@ async function run() {
     } else if (!mode) {
       // Ignore one-off loading stalls. Only resize after sustained changes in frame time.
       const limit = game.trip ? tripQuality[game.trip.quality] : nativeQuality
-      const floor = lightweight ? 0.54 : 0.62
-      slow = dt > 0.034 && game.time > 1 ? slow + 1 : Math.max(0, slow - 1)
+      const floor = lightweight ? 0.44 : 0.62
+      slow = dt > (lightweight ? 0.027 : 0.034) && game.time > 1 ? slow + 1 : Math.max(0, slow - 1)
       smooth = dt < 0.023 ? smooth + 1 : 0
       if ((slow >= 20 && quality > floor) || (smooth >= 245 && quality < limit)) {
         quality = slow >= 20 ? Math.max(floor, quality - 0.14) : Math.min(limit, quality + 0.07)
@@ -780,6 +807,13 @@ async function run() {
       step(Math.min(0.085, dt))
     }
     requestAnimationFrame(loop)
+  }
+  // Warm the cabin and rear-view shaders while the loading screen is still up.
+  if (lightweight && game.car) {
+    const initialCamera = cam
+    cam = 3
+    frame(0)
+    cam = initialCamera
   }
   frame(0)
   $('loading').remove()

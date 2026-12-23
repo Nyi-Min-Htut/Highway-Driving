@@ -81,8 +81,9 @@ export function makeEffects(scene) {
       b.position.y = 0.84 + Math.sin(s.time * 3) * 0.14
     })
     const dark = s.trip?.cover ? 1 : 1 - s.day * (1 - 0.74 * s.rain)
-    lights.visible = !!c && dark > 0.1 && c.nose < 0.85
-    if (c) {
+    // Changing the light count recompiles every lit material at dusk or in rain.
+    lights.intensity = 0
+    if (c && dark > 0.1 && c.nose < 0.85) {
       const a = offset(c, c.h, 0, cabins[c.kind].length + 0.11),
         b = offset(c, c.h, 1.5 * c.turn, 17)
       lights.position.set(a.x, c.y + 0.97, a.z)

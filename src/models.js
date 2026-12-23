@@ -218,7 +218,7 @@ function finish(uniforms, glass = false) {
         vec3 view=normalize(vViewPosition);
         vec3 reflection=inverseTransformDirection(reflect(-view,normal),viewMatrix);
         vec3 surroundings=textureCube(street,reflection).rgb;
-        float edge=pow(1.-max(0.,dot(normal,view)),3.);
+        float edge=pow(1.-clamp(dot(normal,view),0.,1.),3.);
         float ambient=.19+.81*daylight;
         if(panel.z<2.){
           float fleck=fract(sin(dot(floor(local.xy*723.+local.z*269.),vec2(43.8,22.4)))*6028.);

@@ -245,7 +245,8 @@ export function weather(scene) {
   rain.layers.set(1)
   scene.add(rain)
   return (s) => {
-    rain.visible = s.rain > 0.003 && !s.trip?.cover
+    // Draw once with zero opacity during loading to prepare the weather shader.
+    rain.visible = s.time === 0 || (s.rain > 0.003 && !s.trip?.cover)
     uniforms.snow.value = s.trip?.sky === 7 ? 1 : 0
     uniforms.time.value = s.time
     uniforms.amount.value = s.rain * (uniforms.snow.value ? 1.7 : 0.13 + 0.11 * s.day)

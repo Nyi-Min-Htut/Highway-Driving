@@ -1,0 +1,16 @@
+{
+ "name":"Bayline — Caldera City",
+ "short_name":"Bayline",
+ "id":"./",
+ "start_url":"./",
+ "scope":"./",
+ "display":"browser",
+ "orientation":"landscape",
+ "theme_color":"#071421",
+ "background_color":"#071421",
+ "icons":[
+   {"src":"./bayline-192.png","type":"image/png","sizes":"192x192"},
+   {"src":"./bayline-512.png","type":"image/png","sizes":"512x512"},
+   {"src":"./bayline-512.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+ ]
+}

@@ -16,6 +16,7 @@ export function windshield(interior, wipers, slope = 0.8) {
   )
   mesh.position.set(0, slope > 0.9 ? 0.4 : 0.275, -0.009)
   mesh.renderOrder = 4
+  mesh.visible = false
   pane.add(mesh)
   const bead = canvas(32, 40, (c) => {
     const g = c.createRadialGradient(16, 19, 3, 16, 19, 15)
@@ -33,11 +34,20 @@ export function windshield(interior, wipers, slope = 0.8) {
   })
   let clock,
     phase = 0,
-    last = 0
+    last = 0,
+    dryTime = 6
   return (car, time, rain) => {
     const dt = Math.min(0.12, Math.max(0, time - (clock ?? time - 0.016)))
     clock = time
     if (!dt) return
+    // Keep a dry windshield out of the render queue and avoid uploading a blank canvas.
+    dryTime = rain > 0 ? 0 : dryTime + dt
+    if (dryTime >= 6 && mesh.visible) ctx.clearRect(0, 0, drops.width, drops.height)
+    mesh.visible = dryTime < 6
+    if (!mesh.visible && !car.wipe && !last && !phase) {
+      for (const { mount } of wipers) mount.visible = slope > 0.9
+      return
+    }
     const speed = car.wipe || 0
     const rate = [rain > 0.65 ? 6.5 : rain > 0.08 ? 4 : 0, 0, 2, 4, 7][speed]
     phase = rate ? (phase + dt * rate) % (Math.PI * 2) : 0
@@ -65,6 +75,6 @@ export function windshield(interior, wipers, slope = 0.8) {
       ctx.restore()
     }
     last = angle
-    map.needsUpdate = true
+    if (mesh.visible) map.needsUpdate = true
   }
 }

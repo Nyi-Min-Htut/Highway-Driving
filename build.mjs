@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 const read = (f) => readFileSync(f, 'utf8')
 const test = process.argv.includes('--test')
 if (test) mkdirSync('test-results', { recursive: true })
@@ -71,4 +71,7 @@ if (!test) {
   for (const file of ['app.webmanifest', 'bayline-192.png', 'bayline-512.png'])
     hash.update(readFileSync('mobile/' + file))
   writeFileSync('mobile/sw.js', read('src/sw.js').replace('BUILD_ID', hash.digest('hex').slice(0, 16)))
+  // GitHub Pages serves the repository root without the Node server's mobile routes.
+  for (const file of ['app.webmanifest', 'bayline-192.png', 'bayline-512.png', 'sw.js'])
+    copyFileSync('mobile/' + file, file)
 }

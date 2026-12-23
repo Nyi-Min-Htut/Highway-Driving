@@ -338,7 +338,7 @@ svg {
 #target {
   transform: translate(-50%, -100%);
   color: var(--gold);
-  filter: drop-shadow(0 2px 3px #272117aa);
+  text-shadow: 0 1px 3px #111, 0 0 5px #111;
 }
 #target svg {
   margin: 4px auto 0;
@@ -348,7 +348,7 @@ svg {
   display: inline-block;
   font: 700 17px Cond;
   padding: 2px 10px 3px;
-  background: #151922e3;
+  background: transparent;
   border-radius: 4px;
   color: white;
 }
@@ -845,7 +845,7 @@ p {
   #touchView {
     position: fixed;
     top: 65px;
-    left: calc(50% - 24px);
+    left: calc(50% - 82px);
     min-width: 44px;
     height: 44px;
   }

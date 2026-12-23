@@ -1,22 +1,19 @@
-export function mobileInstall() {
+export function enableOfflinePlay() {
   if (!window.isSecureContext || !/^https?:$/.test(location.protocol)) return
   const manifest = document.createElement('link')
   manifest.rel = 'manifest'
   manifest.href = './app.webmanifest'
   document.head.appendChild(manifest)
-  const button = document.getElementById('installApp')
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {})
-  }
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault()
-    button.hidden = false
-    button.onclick = async () => {
-      button.hidden = true
-      await event.prompt()
-    }
-  })
-  window.addEventListener('appinstalled', () => {
-    button.hidden = true
-  })
+  if (!('serviceWorker' in navigator)) return
+  const status = document.getElementById('offlineStatus')
+  status.textContent = ' · Saving for offline play'
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      status.textContent = ' · Ready offline'
+    })
+    .catch(() => {
+      status.textContent = ' · Offline save unavailable'
+    })
 }

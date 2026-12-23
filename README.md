@@ -41,11 +41,9 @@ Your first job is **Marina Run**. Drive straight toward the yellow marker, then 
 
 On a touch screen, use the onscreen buttons, drag the view, tap the radar for the map and tap the pause button for more options. Landscape gives you more room to steer.
 
-## Install on a phone
+## Save for offline play in Chrome
 
-Use the HTTPS address of the hosted game on a phone with WebGL 2. On Android, open the game in Chrome and choose **Install Bayline** in the pause menu if available, or use the browser's install option. On iPhone use Safari, choose **Share → Add to Home Screen**, then **Open as Web App** and **Add**. See the [installability guide](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) and [Apple's home-screen instructions](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios).
-
-Allow the first download to finish online. The app caches the game for offline play. Multiplayer needs a live server connection. A local Wi-Fi HTTP address can run the game in the browser but phones generally require HTTPS for the offline app. The desktop offline file still runs by itself. Browser profiles and origins maintain separate saves.
+On a computer, open index.html in Chrome for offline single-player. For a phone, open the hosted HTTPS game in Chrome. Wait for **Ready offline** in the pause menu, then bookmark the page. On Android you can also choose **Add to Home screen → Create shortcut** if available. Use the same Chrome profile and URL to reopen the game. Clearing site data removes offline files and saves. Multiplayer requires a live server.
 
 For hosting, use the combined mobile and multiplayer archive. Extract it on a single Node.js 20+ web service with HTTPS and run `npm start`. There are no runtime packages to install. The archive includes the server, built game, manifest, icons and offline worker.
 
@@ -143,7 +141,7 @@ Use Node.js 20 or newer. Run `npm run dev` to build, serve the game and automati
 - `npm run build` regenerates **index.html** with the assets and decoders embedded.
 - `npm run preview` serves the last build.
 - `npm test` runs the simulation, deformation and room tests.
-- `npm run test:mobile` checks installability and launches Free Drive offline using an emulated touch device.
+- `npm run test:mobile` checks browser mode and launches Free Drive offline using an emulated touch device.
 - `npm run test:online` opens two independent Chrome sessions and verifies joining, driving and disconnecting.
 
 The renderer uses WebGL 2. Distant vehicles use simplified meshes. If the frame rate stays low, the game reduces rendering resolution and then turns off planar road reflections.

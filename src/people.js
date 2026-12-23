@@ -1,6 +1,6 @@
 import { actor } from './actor.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { T, group, blob } from './render.js'
+import { T, group, blob, Batch, V } from './render.js'
 import { approach, clamp, TAU } from './streets.js'
 
 const crowd = ['hiker', 'casual-walker', 'dog-walker', 'cyclist', 'road-worker', 'dog-walker', 'hiker']
@@ -153,4 +153,65 @@ export function person(scene, art, index = -1) {
     }
   }
   return { root, move }
+}
+
+// Distant pedestrians share three draws instead of a skeleton and materials per person.
+export function distantCrowd(scene, capacity) {
+  const pose = new T.Object3D()
+  const material = new T.MeshLambertMaterial({ vertexColors: true })
+  function instances(batch, n) {
+    const geometry = batch.mesh(new T.Group()).geometry
+    const mesh = new T.InstancedMesh(geometry, material, n)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.frustumCulled = false
+    mesh.count = 0
+    scene.add(mesh)
+    return mesh
+  }
+  const torso = new Batch(),
+    leg = new Batch(),
+    arm = new Batch()
+  torso.rod(V(0, 0.76, 0), V(0, 1.43, 0), 0.17, 0.22, 0xffffff, 7, true)
+  torso.rod(V(0, 1.43, 0), V(0, 1.69, 0), 0.1, 0.125, 0xe6b690, 6, true)
+  torso.rod(V(0, 1.64, 0), V(0, 1.75, 0), 0.135, 0.09, 0x382922, 6, true)
+  leg.rod(V(), V(0, -0.75, 0), 0.092, 0.06, 0x394250, 5)
+  leg.box(0, -0.77, -0.055, 0.14, 0.1, 0.24, 0x252226)
+  arm.rod(V(), V(0, -0.59, 0), 0.072, 0.045, 0xb78864, 5, true)
+  const bodies = instances(torso, capacity),
+    legs = instances(leg, capacity * 2),
+    arms = instances(arm, capacity * 2)
+  const colors = [0xeaa482, 0x83b9d4, 0xb0c299, 0xeeeadd, 0xa898bc].map((c) => new T.Color(c))
+  const meshes = [bodies, legs, arms]
+  return {
+    begin() {
+      for (const mesh of meshes) mesh.count = 0
+    },
+    add(p, i, ground) {
+      pose.position.set(p.x, ground, p.z)
+      pose.rotation.set(0, -p.h, 0, 'YXZ')
+      pose.updateMatrix()
+      bodies.setColorAt(bodies.count, colors[i % colors.length])
+      bodies.setMatrixAt(bodies.count++, pose.matrix)
+      const stride = Math.sin(p.cycle) * Math.min(p.speed * 0.24, 0.55)
+      const x = Math.cos(p.h),
+        z = Math.sin(p.h)
+      for (const side of [-1, 1]) {
+        pose.position.set(p.x + side * x * 0.095, ground + 0.82, p.z + side * z * 0.095)
+        pose.rotation.x = side * stride
+        pose.updateMatrix()
+        legs.setMatrixAt(legs.count++, pose.matrix)
+        pose.position.set(p.x + side * x * 0.21, ground + 1.38, p.z + side * z * 0.21)
+        pose.rotation.x = -side * stride
+        pose.updateMatrix()
+        arms.setMatrixAt(arms.count++, pose.matrix)
+      }
+    },
+    finish() {
+      for (const mesh of meshes) {
+        mesh.visible = mesh.count > 0
+        if (mesh.visible) mesh.instanceMatrix.needsUpdate = true
+      }
+      if (bodies.visible) bodies.instanceColor.needsUpdate = true
+    },
+  }
 }

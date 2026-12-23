@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#071421">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="./bayline-192.png">
 <link rel="icon" href="data:,">
 <title>Bayline — Caldera City</title>
@@ -77,10 +76,10 @@
 <div class="choices"><button data-do="depart" id="depart">Start drive</button><button data-do="applyTour" id="applyTour">Apply settings and resume</button><button data-do="jobs" id="returnCity">Return to city contracts</button></div>
 <p id="tourHelp"></p></section></div>
 <div id="pauseMenu" class="view" hidden>
-  <section><div class="kicker">PAUSED</div>
+  <section><div class="kicker">PAUSED<span id="offlineStatus"></span></div>
    <h1 id="pauseTitle"></h1><p id="summary"></p>
    <div class="choices">
-    <button id="installApp" hidden>Install Bayline</button><button data-do="tour">Free Drive <kbd>Y</kbd></button><button data-do="collection">Car collection <kbd>L</kbd></button>
+    <button data-do="tour">Free Drive <kbd>Y</kbd></button><button data-do="collection">Car collection <kbd>L</kbd></button>
     <button data-do="map">City map <kbd>M</kbd></button>
     <button data-do="ledger" id="blackLedger"></button>
     <button data-do="jobs" id="jobs"></button>

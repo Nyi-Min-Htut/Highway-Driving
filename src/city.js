@@ -743,7 +743,7 @@ export function makeCity(scene, art, roadView) {
       if (p.x > 20.7 && p.z > -144 && Math.abs(p.z) > 8.5) return 0.01
       return nearestRoad(p).d <= edge ? 0.023 : 0.12
     },
-    update(time, p, day) {
+    update(time, p, day, fast = false) {
       shore.distant.visible = p.z > -318
       shopsOutside(p)
       signals(time)
@@ -756,7 +756,7 @@ export function makeCity(scene, art, roadView) {
       shore.wheel.rotation.z = time * 0.055
       shore.wheel.getObjectByName('neon').material.color.setScalar(1 + (1 - day) * 5)
       shore.seaMat.map.offset.set(time * 0.013, time * 0.024)
-      for (const sec of sectors) sec.g.visible = dist(p, sec) < 346
+      for (const sec of sectors) sec.g.visible = dist(p, sec) < (fast ? 218 : 346)
       glassMat.emissive.setRGB(0.76, 0.83, 1).multiplyScalar(1 - day)
       windowMat.emissive.setRGB(1, 0.9, 0.83).multiplyScalar(1 - day)
     },

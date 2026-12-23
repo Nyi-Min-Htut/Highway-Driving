@@ -34,7 +34,22 @@ export async function loadArt(renderer, lightweight) {
         continue
       }
       if (file.endsWith('.height')) art[name] = new Uint16Array(bytes(file))
-      if (file.endsWith('.glb')) art[name] = await loader.parseAsync(bytes(file), '')
+      if (file.endsWith('.glb')) {
+        const asset = await loader.parseAsync(bytes(file), '')
+        // A single refractive prop forces Three to redraw the entire opaque scene.
+        if (lightweight) {
+          asset.scene.traverse((node) => {
+            const mat = node.material
+            if (!(mat?.transmission > 0)) return
+            mat.opacity *= 1 - 0.75 * mat.transmission
+            mat.transmission = 0
+            mat.transparent = true
+            mat.depthWrite = false
+            mat.forceSinglePass = true
+          })
+        }
+        art[name] = asset
+      }
       if (file.endsWith('.jpg')) {
         const sky = await new T.TextureLoader().loadAsync('data:image/jpeg;base64,' + BAYLINE_FILES[file])
         sky.colorSpace = T.SRGBColorSpace

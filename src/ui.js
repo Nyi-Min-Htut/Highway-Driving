@@ -341,11 +341,15 @@ function targetHUD(s, camera) {
   e.style.color = s.gps ? '#cd92ff' : '#ffdb48'
   put('meters', Math.round(d) + ' m')
 }
-export function updateHUD(s, camera, view, showKeys) {
+let lastMapTime = -Infinity
+export function updateHUD(s, camera, view, showKeys, fast = false) {
   const p = s.player,
     t = s.objective,
     c = s.car
-  drawMap(s, view, false)
+  if (!fast || s.time < lastMapTime || s.time - lastMapTime >= 0.066) {
+    drawMap(s, view, false)
+    lastMapTime = s.time
+  }
   targetHUD(s, camera)
   const waypoint = s.gps,
     free = !s.running && !s.ledger

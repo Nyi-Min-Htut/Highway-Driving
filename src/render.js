@@ -180,7 +180,7 @@ uniform sampler2D midnight;
 void main(){
   vec3 d=normalize(vDir);
   float angle=atan(d.x,-d.z)/6.283185;
-  float y=asin(max(0.,d.y))/3.141593;
+  float y=asin(clamp(d.y,0.,1.))/3.141593;
   vec3 late=texture2D(sunset,vec2(angle+.887,.516+y*.91)).rgb;
   vec3 night=texture2D(midnight,vec2(angle+.624,.506+y)).rgb;
   float noon=hour<0.?0.:max(0.,cos((hour-12.)*.262));
@@ -195,6 +195,8 @@ void main(){
   vec3 overcast = mix(vec3(.022,.035,.061),vec3(.32,.40,.49),day);
   vec3 clouds = overcast * (.57 + .49*late.b) * (1.-.49*d.y);
   gl_FragColor = vec4(mix(mix(horizon,col,smoothstep(-.02,.075,d.y)),clouds,rain),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`
 
 // Work in linear light until the final frame. Mip levels give small, stable
@@ -236,24 +238,31 @@ function filmPass(target) {
   }
 }
 
-export function createRenderer(lightweight) {
+export function createRenderer(lightweight, initialScale = 1) {
   const renderer = new T.WebGLRenderer({
     powerPreference: 'high-performance',
     canvas: document.querySelector('#scene'),
   })
+  if (lightweight) {
+    renderer.toneMapping = T.ReinhardToneMapping
+    renderer.toneMappingExposure = 1.15
+  }
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(56, 1, 0.075, 1120)
   camera.layers.enable(1)
   camera.layers.enable(2)
   const mirror = new T.PerspectiveCamera()
-  const hdr = renderer.extensions.has('EXT_color_buffer_float')
+  const hdr = !lightweight && renderer.extensions.has('EXT_color_buffer_float')
   const type = hdr ? T.HalfFloatType : T.UnsignedByteType
-  const frame = new T.WebGLRenderTarget(1, 1, {
-    type,
-    generateMipmaps: true,
-    minFilter: T.LinearMipMapLinearFilter,
-    samples: lightweight ? 0 : 2,
-  })
+  // Render directly into the canvas on smaller GPUs. Avoid HDR mipmaps and a full-screen pass.
+  const frame = lightweight
+    ? null
+    : new T.WebGLRenderTarget(1, 1, {
+        type,
+        generateMipmaps: true,
+        minFilter: T.LinearMipMapLinearFilter,
+        samples: lightweight ? 0 : 2,
+      })
   const reflected = new T.WebGLRenderTarget(1, 1, { type })
   const roadView = {
     reflection: { value: reflected.texture },
@@ -261,7 +270,7 @@ export function createRenderer(lightweight) {
     reflectStrength: { value: 1 },
     wetness: { value: 0 },
   }
-  const cube = new T.WebGLCubeRenderTarget(lightweight ? 128 : 256, { type })
+  const cube = new T.WebGLCubeRenderTarget(lightweight ? 64 : 256, { type })
   const probe = new T.CubeCamera(0.22, 1100, cube)
   const vehicles = group(scene)
   let face = 0,
@@ -269,9 +278,9 @@ export function createRenderer(lightweight) {
     lastZ = Infinity,
     lastLight = -1
   const rearCam = new T.PerspectiveCamera(27, 3.34, 0.1, 1120)
-  const rearView = new T.WebGLRenderTarget(480, 144, { type })
+  const rearView = new T.WebGLRenderTarget(lightweight ? 240 : 480, lightweight ? 72 : 144, { type })
   rearCam.layers.enable(1)
-  const finish = filmPass(frame)
+  const finish = frame && filmPass(frame)
   scene.fog = new T.FogExp2(0xe6c5a7, 0.00445)
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const sky = new T.Mesh(
@@ -302,7 +311,7 @@ export function createRenderer(lightweight) {
   Object.assign(sh.camera, { left: -37, right: 37, bottom: -37, top: 37, near: 0.5, far: 285 })
   sh.normalBias = 0.021
   sh.bias = -0.00012
-  let scale = lightweight ? 0.68 : 1
+  let scale = initialScale
   let drawCount = 0,
     lastCockpit = false
   function resize(value = scale) {
@@ -310,19 +319,23 @@ export function createRenderer(lightweight) {
     renderer.shadowMap.enabled = scale > 0.7
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
-    renderer.setDrawingBufferSize(
-      w,
-      h,
+    const ratio =
       Math.min(
-        lightweight ? 1.35 : 1.6,
+        lightweight ? 1.25 : 1.6,
         devicePixelRatio,
-        Math.sqrt((lightweight ? 1050000 : 2200000) / (w * h))
+        Math.sqrt((lightweight ? 920000 : 2200000) / (w * h))
       ) * scale
+    if (
+      camera.aspect === w / h &&
+      renderer.domElement.width === Math.floor(w * ratio) &&
+      renderer.domElement.height === Math.floor(h * ratio)
     )
+      return
+    renderer.setDrawingBufferSize(w, h, ratio)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     const size = renderer.getDrawingBufferSize(roadView.resolution.value)
-    frame.setSize(size.x, size.y)
+    frame?.setSize(size.x, size.y)
     reflected.setSize(Math.max(1, Math.floor(size.x * 0.4)), Math.max(1, Math.floor(size.y * 0.4)))
   }
   resize()
@@ -335,7 +348,7 @@ export function createRenderer(lightweight) {
   function light(p, day, rain = 0) {
     roadView.wetness.value = rain
     sky.material.uniforms.rain.value = rain
-    scene.fog.density = 0.00425 + 0.0031 * rain
+    scene.fog.density = (lightweight && scale <= 0.7 ? 0.008 : 0.00425) + 0.0031 * rain
     sky.material.uniforms.day.value = day
     scene.fog.color
       .copy(dark)
@@ -420,7 +433,7 @@ export function createRenderer(lightweight) {
       vehicles.visible = true
       face = (face + 1) % 6
     }
-    if (cockpit && (!lightweight || !lastCockpit || drawCount % 2 === 0)) {
+    if (cockpit && (!lightweight || !lastCockpit || drawCount % 3 === 0)) {
       const back = specs[p.kind].length / 2 + 0.27
       rearCam.position.set(p.x - back * Math.sin(p.h), 1.32 + p.y, p.z + back * Math.cos(p.h))
       rearCam.rotation.set(-0.061, Math.PI - p.h, 0, 'YXZ')
@@ -435,7 +448,7 @@ export function createRenderer(lightweight) {
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
     renderer.shadowMap.autoUpdate = true
-    finish(renderer, day)
+    if (finish) finish(renderer, day)
   }
   return {
     scene,

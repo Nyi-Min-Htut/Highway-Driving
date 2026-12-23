@@ -71,6 +71,10 @@ export function wetAsphalt(art, roadView, highway = false) {
       float across=${highway ? 'abs(vUv.x*6.-9.)' : 'min(cells.x,cells.y)'};
       float lane=abs(mod(across,4.)-2.);
       float wheelpath=1.-smoothstep(.08,.46,abs(lane-.84));
+      if (reflectStrength < .01) {
+        ${highway ? 'if(vColor.r<.04){if(wetness<=.18)discard;outgoingLight*=2.5;}' : ''}
+        outgoingLight*=.98-.16*wheelpath-.24*wetness;
+      } else {
       float wet=patches(street*.38)*.55+patches(street*.97)*.29+patches(street*3.4)*.16;
       float pools=smoothstep(.54,.69,wet+wetness*.146-.09*wheelpath+.1*smoothstep(7.,9.,across));
       ${highway ? 'if(vColor.r<.04){if(wetness<=.18)discard;pools=1.;outgoingLight*=2.5;}' : ''}
@@ -83,6 +87,7 @@ export function wetAsphalt(art, roadView, highway = false) {
       float shine=${highway ? '(.055+.945*wetness)*' : ''}(.013+.135*grazing+.305*pools+wetness*(.036+.16*grazing))*reflectStrength;
       outgoingLight*=.85+.31*patches(street*.15)-.18*wheelpath-.25*pools-.11*wetness;
       outgoingLight=mix(outgoingLight,mirrored,shine);
+      }
       #include <opaque_fragment>
     `
       )
