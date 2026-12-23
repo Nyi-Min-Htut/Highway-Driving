@@ -665,7 +665,7 @@ async function run() {
     camera.rotation.order = 'YXZ'
     camera.rotation.set(-tilt, -h, 0)
     const fov =
-      (c ? 53 : cam === 2 ? 47 : 52) + pace * (game.trip?.mood === 2 ? 0.24 : 0.16) + (c?.boosting ? 5 : 0)
+      (c ? 53 : cam === 2 ? 47 : 52) + pace * (game.trip?.mood === 2 ? 0.13 : 0.08) + (c?.boosting ? 2 : 0)
     camera.fov = approach(camera.fov, fov, 5, dt)
     camera.updateProjectionMatrix()
     return h

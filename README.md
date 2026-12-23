@@ -79,7 +79,7 @@ The 11.6 km highway connects the two northern city exits. Eight departure points
 
 Stop beyond the white line at a fuel or garage canopy to service the car. **G** opens the garage while stopped. Fuel and charging are accelerated for play. Discoveries pay $75, each kilometre pays $125, and 3 km unlocks Summit Touring. Select the optional clean drive to earn $400 for 2 km without damage.
 
-**Simulation** disables boost and enables manual shifting in the R34. Use the bracket keys or gear buttons. The clutch is automatic. Free Drive uses per-wheel suspension, tire load, braking and traction. City contracts retain the quicker arcade acceleration and braking. Simulation fuel and EV charge use estimates of wheel work and drivetrain losses. Other combustion modes use faster distance-based fuel consumption.
+**Simulation** disables boost and enables manual shifting in the R34. Use the bracket keys or gear buttons. The clutch is automatic. Free Drive uses per-wheel suspension, tire load, braking and traction. City driving uses the same engine and tire model with 6% extra drive force and assisted braking. Simulation fuel and EV charge use estimates of wheel work and drivetrain losses. Other combustion modes use faster distance-based fuel consumption.
 
 On foot, holster with **E** and face a nearby pedestrian. A punch or kick connects around the middle of its animation. Watch the stamina bar and time your block or dodge against a counter. Walk away or use **F** to enter a nearby vehicle.
 
@@ -103,12 +103,12 @@ Dimensions and powertrain targets for the six priority variants come from the pr
 
 | Model | Mass (kg) | Wheelbase (m) | Transmission | Simulated 0–100 km/h (s) |
 | --- | ---: | ---: | --- | ---: |
-| Skyline R34 | 1,560 | 2.665 | 6MT | 4.86 |
-| GT-R R35 | 1,753 | 2.776 | 6-speed DCT | 3.61 |
-| Century G60 | 2,370 | 3.090 | eCVT | 8.74 |
-| Fit GE6 | 1,010 | 2.500 | CVT | 13.76 |
-| Huracán EVO | 1,550 | 2.620 | 7-speed DCT | 2.77 |
-| YU7 Max | 2,405 | 3.000 | Single-speed EV | 3.50 |
+| Skyline R34 | 1,560 | 2.665 | 6MT | 5.06 |
+| GT-R R35 | 1,753 | 2.776 | 6-speed DCT | 3.79 |
+| Century G60 | 2,370 | 3.090 | eCVT | 9.06 |
+| Fit GE6 | 1,010 | 2.500 | CVT | 13.95 |
+| Huracán EVO | 1,550 | 2.620 | 7-speed DCT | 2.99 |
+| YU7 Max | 2,405 | 3.000 | Single-speed EV | 3.64 |
 
 These are repeatable game timings from the Ocean Drive departure with no traffic, upgrades, rain or boost, automatic shifts and 0.01 second simulation steps. They measure the current tuning, with no manufacturer validation.
 

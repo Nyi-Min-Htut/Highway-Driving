@@ -45,8 +45,9 @@ test('coasting, driving and steering work with omitted keys', () => {
   assert.equal(s.car.h, 0)
   assert.equal(s.car.z, 128)
   advance(s, 6, { up: true })
+  assert.ok(s.car.v * 3.6 > 97 && s.car.v * 3.6 < 108)
+  advance(s, 2.7, { up: true })
   assert.equal(s.step, 1)
-  assert.ok(s.car.v > 42)
   s.interact()
   assert.ok(s.car)
   advance(s, 0.42, { right: true, fast: true, up: true })
@@ -132,7 +133,7 @@ test('temporary waypoint pauses the current objective and clears on arrival', ()
 test('collision damage, recovery and roadside assistance', () => {
   const s = solo()
   s.solids = [{ x: 5.7, z: 80, w: 12, d: 8, h: 6 }]
-  advance(s, 2.8, { up: true })
+  advance(s, 4.2, { up: true })
   assert.ok(s.car.z > 88)
   assert.ok(s.car.hp < 100)
   s.impact(1000, false)
@@ -200,4 +201,19 @@ test('traffic stays active over 150 simulated seconds', () => {
   assert.ok(s.cars.every((c) => [c.x, c.z, c.v, c.h].every(Number.isFinite)))
   const traffic = s.cars.filter((c) => c.active && !c.parked)
   assert.ok(traffic.filter((c) => c.v > 3).length > traffic.length * 0.5)
+})
+
+test('city launches build progressively and keep the same pace across frame rates', () => {
+  for (const hz of [75, 90, 120]) {
+    const s = solo()
+    s.people = s.crossing = []
+    let ticks = 0
+    while (s.car.v * 3.6 < 100 && ticks < 7 * hz) {
+      s.tick(1 / hz, { up: true }, 0)
+      ticks++
+      if (ticks === 2 * hz) assert.ok(s.car.v * 3.6 > 32 && s.car.v * 3.6 < 40)
+    }
+    assert.ok(ticks / hz >= 5.6 && ticks / hz <= 6.1)
+    assert.ok(Math.abs(s.car.z - 128) > 75)
+  }
 })

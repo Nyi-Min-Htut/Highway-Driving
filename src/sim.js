@@ -809,12 +809,13 @@ export class Game {
     if (!gas) c.reverseDelay = 0
     const braking = gas * c.v < 0 || c.reverseDelay > 0
     c.braking = k.brake || braking
-    c.throttle = approach(c.throttle, gas && !c.braking ? 1 : 0, 12, dt)
+    const accelerating = gas && !c.braking
+    c.throttle = approach(c.throttle, accelerating ? 1 : 0, accelerating ? 4 : 12, dt)
     c.boosting = !!(this.trip?.mood !== 6 && k.fast && gas > 0 && c.v > 6 && this.boost > 0 && !k.brake)
     this.boost = clamp(this.boost + dt * (c.boosting ? -29 : k.fast ? 0 : 7.4), 0, 100)
     const condition = (1 - 0.44 * clamp(1 - c.hp / 61, 0, 1)) * (1 - 0.19 * c.axle)
-    const speed = m.speed * (1 + this.save.engine * 0.085) * condition
-    const boost = c.boosting ? 1.33 : 1
+    const speed = m.speed * (1 + this.save.engine * 0.04) * condition
+    const boost = c.boosting ? 1.12 : 1
     const tour = this.trip,
       road = tour && locate(c),
       type = onSpur(road) ? 'Gravel' : road ? surface(road.d) : 'Asphalt'
@@ -827,45 +828,28 @@ export class Game {
       const load = c.throttle * clamp((c.rpm - 1550) / 2500, 0, 1)
       c.pressure = approach(c.pressure, load, load > c.pressure ? 3.1 : 8, dt)
     }
-    if (tour) {
-      if (braking || k.brake) {
-        c.v = Math.sign(c.v) * Math.max(0, v - (a.brake + a.drag) * dt)
-        if (!c.v && oldSpeed) c.reverseDelay = 0.19
-      } else if (gas) {
-        const torque = m.engine?.includes('Turbo') ? 0.68 + 0.32 * c.pressure : 1
-        const limited = c.manual && m.gearbox === '6MT' && c.rpm > m.redline - 80
-        c.v +=
-          dt *
-          gas *
-          ((limited ? 0 : a.drive * condition * torque * boost * (1 + this.save.engine * 0.05)) - a.drag)
-      } else c.v = Math.sign(c.v) * Math.max(0, v - dt * (a.drag + (m.kWh ? 1.32 : 0.62)))
-      c.v = Math.min(speed * boost, c.v)
-      if (a.bump > 1.04 && !(c.clunk > this.time)) {
-        c.clunk = this.time + 0.22
-        this.signal('suspension')
-      }
-    } else if (braking) {
-      const force = (26 * (1 - 0.31 * this.rain)) / Math.sqrt(m.weight || 1)
+    // Both modes use wheel torque and tire load. City driving gets a small arcade assist.
+    if (braking || k.brake) {
+      const force = tour ? a.brake + a.drag : (k.brake && turn && v > 6 ? 5 : 11.5) * (1 - 0.31 * this.rain)
       c.v = Math.sign(c.v) * Math.max(0, v - force * dt)
-      if (!c.v && oldSpeed) c.reverseDelay = 0.19
-    } else if (gas && !k.brake) {
-      const launch =
-        1 -
-        this.rain * (m.drive === 'AWD' ? 0.06 : m.drive === 'FWD' ? 0.18 : 0.28) * clamp(1 - v / 27, 0, 1)
-      const force =
-        m.accel *
-        launch *
-        (c.shift > 0.07 ? 0.49 : 1) *
-        condition *
-        (1 + this.save.engine * 0.15) *
-        (c.boosting ? 1.69 : 1) *
-        Math.max(0.14, 1 - (v / (speed * boost)) ** 2)
-      c.v += dt * gas * force
-    } else c.v = Math.sign(c.v) * Math.max(0, v - dt * (2.15 + 0.062 * v))
-    if (!tour && k.brake)
-      c.v =
-        Math.sign(c.v) *
-        Math.max(0, Math.abs(c.v) - dt * (turn && v > 6 ? 5 : 16.7) * (1 - 0.24 * this.rain))
+      if (!c.v && oldSpeed && braking) c.reverseDelay = 0.19
+    } else if (gas) {
+      const torque = m.engine?.includes('Turbo') ? 0.68 + 0.32 * c.pressure : 1
+      const limited = c.manual && m.gearbox === '6MT' && c.rpm > m.redline - 80
+      const assist = tour ? 1 : 1.06
+      const drive = limited
+        ? 0
+        : a.drive * condition * torque * boost * assist * (1 + this.save.engine * 0.05)
+      const acceleration = drive * c.throttle - a.drag
+      c.v = gas * Math.max(0, v + dt * (gas < 0 ? Math.min(3.6, acceleration) : acceleration))
+    } else {
+      const coast = tour ? a.drag + (m.kWh ? 1.32 : 0.62) : 1.25 + 0.032 * v
+      c.v = Math.sign(c.v) * Math.max(0, v - dt * coast)
+    }
+    if (tour && a.bump > 1.04 && !(c.clunk > this.time)) {
+      c.clunk = this.time + 0.22
+      this.signal('suspension')
+    }
     if (road) {
       c.v -= dt * 9.81 * Math.sin(road.grade) * Math.cos(c.dir - road.h)
       if ((!gas && v < 0.3) || (k.brake && v < 0.4)) c.v = 0
@@ -873,8 +857,10 @@ export class Game {
       if (c.energy === 0) c.v = clamp(c.v, -6, 9)
     }
     const sandy = c.x > 21 && c.z > -144 && Math.abs(c.z) > 8
-    if (c.v > (sandy ? 17 : speed * boost)) c.v -= dt * (sandy ? 28 : 9)
-    c.v = Math.max(-14, c.v)
+    // Ease off above the limit after boost ends, without snapping down in one frame.
+    const limit = sandy ? 17 : speed * boost
+    if (c.v > limit) c.v = Math.max(limit, Math.min(c.v, oldSpeed - dt * (sandy ? 18 : 4)))
+    c.v = Math.max(-8, c.v)
     corner(c, dt, m.grip, this.rain, sandy || loose, k.brake, (c.v - oldSpeed) / dt)
     c.x += c.v * Math.sin(c.dir) * dt
     c.z -= c.v * Math.cos(c.dir) * dt

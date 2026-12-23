@@ -135,7 +135,7 @@ test('each personal model saves its paint, drives, stops and has an independent 
     assert.ok(Number.isFinite(seated(s.car).pose.hip))
     assert.ok(cabins[kind].length >= 1.95)
     step(s, 1, { up: true })
-    assert.ok(s.car.v > 6)
+    assert.ok(s.car.v > 1.5 && s.car.v < 10, specs[kind].name)
     assert.ok(!s.chooseCar(kind, colors[2]))
     step(s, 1.4, { brake: true })
     s.interact()
@@ -155,7 +155,7 @@ test('rain lengthens braking, braking settles at zero before reverse engages', (
     s.raining = wet
     s.rain = wet ? 1 : 0
     s.car.v = 22
-    step(s, 0.91, { down: true })
+    step(s, 2, { down: true })
     return s
   }
   const dry = brake(false),

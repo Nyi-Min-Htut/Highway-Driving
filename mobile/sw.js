@@ -2,7 +2,7 @@
 // previous one. Online room traffic always goes straight to the server.
 const scope = self.registration.scope
 const prefix = 'bayline:' + scope
-const name = prefix + '8069da12bfa5eb6b'
+const name = prefix + '92848adc1676f05f'
 const shell = ['./', 'app.webmanifest', 'bayline-192.png', 'bayline-512.png']
 self.addEventListener('install', (event) => {
   event.waitUntil(
