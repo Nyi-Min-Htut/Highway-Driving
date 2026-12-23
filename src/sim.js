@@ -800,12 +800,11 @@ export class Game {
     const oldSpeed = c.v
     const turn = Number(!!k.right) - Number(!!k.left),
       gas = Number(!!k.up) - Number(!!k.down)
-    c.turn = approach(
-      c.turn,
-      turn,
-      (turn ? (turn * c.turn < 0 ? 38 : 23) : 32) / Math.pow(m.weight || 1, 0.25),
-      dt
-    )
+    // Ease into lock at speed while keeping release and countersteer responsive.
+    const speedFactor = clamp((v - 5) / 22, 0, 1)
+    const engage = this.trip ? 22 : 18 - 6 * speedFactor
+    const rate = !turn ? 30 : turn * c.turn < 0 ? 34 : engage
+    c.turn = approach(c.turn, turn, rate / Math.pow(m.weight || 1, 0.25), dt)
     c.reverseDelay = Math.max(0, c.reverseDelay - dt)
     if (!gas) c.reverseDelay = 0
     const braking = gas * c.v < 0 || c.reverseDelay > 0

@@ -75,7 +75,9 @@ const actions = {
 async function run() {
   mobileInstall()
   const mobile = matchMedia('(pointer:coarse)').matches
-  const nativeQuality = mobile ? 0.8 : 1
+  const lightweight = mobile || navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4
+  const nativeQuality = lightweight ? 0.68 : 1
+  const tripQuality = [0.62, Math.min(nativeQuality, 0.82), 1]
   await Promise.all(
     ['16px Script', '700 16px Cond', '800 16px Barlow', '16px Race', '600 16px Barlow'].map((f) =>
       document.fonts.load(f)
@@ -92,9 +94,9 @@ async function run() {
     vehicles: fleet,
     streetCube,
     rearTexture,
-  } = createRenderer()
-  const art = await loadArt(renderer)
-  const carMesh = vehicleFactory(art, streetCube, rearTexture)
+  } = createRenderer(lightweight)
+  const art = await loadArt(renderer, lightweight)
+  const carMesh = vehicleFactory(art, streetCube, rearTexture, lightweight)
   const city = makeCity(scene, art, roadView),
     effects = makeEffects(scene),
     audio = new AudioMix()
@@ -108,7 +110,8 @@ async function run() {
     showcase = false,
     zoom = 1,
     drag = null,
-    orbitTime = 0
+    orbitTime = 0,
+    cameraReach = 1
   let tip = 1,
     started = false,
     slow = 0,
@@ -189,10 +192,9 @@ async function run() {
           cam = [1, 1, 0, 0, 3, 0, 0, 0][game.trip.mood]
           if (game.trip.mood === 0) audio.channel = 3
         }
-        quality = [0.62, 0.82, 1][game.trip.quality]
+        quality = tripQuality[game.trip.quality]
         slow = smooth = 0
         resize(quality)
-        renderer.shadowMap.enabled = game.trip.quality !== 0
         open('')
         frame(0.01)
       }
@@ -317,7 +319,6 @@ async function run() {
         game.toggleJob()
         quality = nativeQuality
         resize(quality)
-        renderer.shadowMap.enabled = true
       }
       startLedger(game)
       open('')
@@ -328,7 +329,6 @@ async function run() {
       if (game.trip) {
         quality = nativeQuality
         resize(quality)
-        renderer.shadowMap.enabled = true
       }
       game.toggleJob()
       open('')
@@ -568,18 +568,17 @@ async function run() {
     const h = view + pan + (keys.look ? Math.PI : 0)
     const portrait = Math.max(0, 1.16 - camera.aspect)
     if (c && cam === 3 && !keys.look) {
+      cameraReach = 1
       const { sx = 1, sy = 1, sz = 1 } = specs[c.kind]
       const { y, z } = consoleOffset(c.kind)
       const skyline = c.kind === 12
       const right = skyline ? 0.314 : -0.365
       const eye = offset(c, c.h, right * sx, -(0.178 + z) * sz)
-      const jitter = 0.001 * Math.sin((game.time * c.rpm) / 120) * Math.min(1, pace * 0.17)
       camera.position.set(
         eye.x,
         c.y +
           (0.968 +
             y +
-            jitter +
             (c.ride?.heave || 0) * 0.65 -
             c.axle * 0.054 -
             -right * c.lean -
@@ -590,7 +589,7 @@ async function run() {
       camera.rotation.set(
         c.pitch + c.suspension - (skyline ? 0.145 : 0.069) - pitch,
         -c.h - pan,
-        c.lean * 0.9,
+        c.lean * 0.42,
         'YXZ'
       )
       camera.fov = approach(camera.fov, (skyline ? 65 : 68) + pace * 0.064, 10, dt)
@@ -623,36 +622,47 @@ async function run() {
       tilt += pitch
     }
     const begin = offset(p, h, c ? 0 : [0.49, 0.2, 0.322][cam], 0)
-    let point = offset(begin, h, 0, -length)
+    // Clip the camera continuously against walls so turning doesn't jump between samples.
+    const dx = -length * Math.sin(h)
+    const dz = length * Math.cos(h)
+    const radius = Math.abs(length)
+    let reach = 1
     for (const b of city.solids) {
-      if (b.w < 0.6 || Math.abs(p.x - b.x) > b.w + length + 2 || Math.abs(p.z - b.z) > b.d + length + 2)
+      if (
+        b.w < 0.6 ||
+        Math.abs(begin.x - b.x) > b.w + radius + 0.23 ||
+        Math.abs(begin.z - b.z) > b.d + radius + 0.23
+      )
         continue
-      for (let j = 1; j <= 24; j++) {
-        const t = j / 24
-        if (
-          Math.abs(begin.x + (point.x - begin.x) * t - b.x) < b.w + 0.23 &&
-          Math.abs(begin.z + (point.z - begin.z) * t - b.z) < b.d + 0.23 &&
-          1 + (y - 1) * t < b.h + 0.14
-        ) {
-          point = offset(begin, h, 0, (-length * (j - 1)) / 24)
-          y = 1.4 + ((y - 1.4) * (j - 1)) / 24
-          break
-        }
-      }
+      const x = b.x - begin.x,
+        z = b.z - begin.z
+      const w = b.w + 0.23,
+        d = b.d + 0.23
+      const nearX = dx ? (x - Math.sign(dx) * w) / dx : -Infinity
+      const farX = dx ? (x + Math.sign(dx) * w) / dx : Infinity
+      const nearZ = dz ? (z - Math.sign(dz) * d) / dz : -Infinity
+      const farZ = dz ? (z + Math.sign(dz) * d) / dz : Infinity
+      if ((!dx && Math.abs(x) > w) || (!dz && Math.abs(z) > d)) continue
+      const entry = Math.max(0, nearX, nearZ)
+      if (entry < Math.min(reach, farX, farZ) && 1.4 + (y - 1.4) * entry < b.h + 0.14) reach = entry
     }
+    // Pull in immediately, then ease back out after passing an obstruction.
+    cameraReach = c && !hood && dt ? Math.min(reach, approach(cameraReach, 1, 8, dt)) : reach
+    const point = offset(begin, h, 0, -length * cameraReach)
+    y = 1.4 + (y - 1.4) * cameraReach
     if (!c && game.hero.jump === 0) {
       y += Math.sin(p.cycle * 2) * 0.018 * p.move
       tilt += 0.002 * Math.cos(p.cycle) * p.move
     }
-    if (c) y += (c.ride?.heave || 0) * 0.38
-    const shake = game.hit * 0.156
+    if (hood) y += (c.ride?.heave || 0) * 0.18
+    const shake = game.hit * 0.06
     camera.position.set(
       point.x + shake * Math.sin(game.time * 68),
       y + shake * Math.sin(game.time * 99),
       point.z
     )
     camera.rotation.order = 'YXZ'
-    camera.rotation.set(-tilt, -h, c ? c.lean * 0.28 : 0)
+    camera.rotation.set(-tilt, -h, 0)
     const fov =
       (c ? 53 : cam === 2 ? 47 : 52) + pace * (game.trip?.mood === 2 ? 0.24 : 0.16) + (c?.boosting ? 5 : 0)
     camera.fov = approach(camera.fov, fov, 5, dt)
@@ -693,7 +703,7 @@ async function run() {
         cam === 3 && game.car === c && !keys.look && !showcase,
         !c.parked || c === game.car || c === game.access?.car || (shopping && c === shop.car),
         game.trip?.cover ? 0 : game.rain,
-        mobile && quality <= 0.7 && !shopping && !showcase && !game.access && c === game.car
+        lightweight && quality <= 0.7 && !shopping && !showcase && !game.access && c === game.car
       )
       if (c.driver && !c.parked && distance < 23) {
         const driver = driverFor(c.driver)
@@ -758,14 +768,13 @@ async function run() {
       if (!drag && !shopping) pan += 0.135 * Math.min(dt, 0.08)
     } else if (!mode) {
       // Ignore one-off loading stalls. Only resize after sustained changes in frame time.
-      const limit = game.trip ? [0.62, 0.82, 1][game.trip.quality] : nativeQuality
-      const floor = mobile ? 0.54 : 0.62
-      slow = dt > 0.039 && game.time > 1 ? slow + 1 : Math.max(0, slow - 1)
+      const limit = game.trip ? tripQuality[game.trip.quality] : nativeQuality
+      const floor = lightweight ? 0.54 : 0.62
+      slow = dt > 0.034 && game.time > 1 ? slow + 1 : Math.max(0, slow - 1)
       smooth = dt < 0.023 ? smooth + 1 : 0
       if ((slow >= 20 && quality > floor) || (smooth >= 245 && quality < limit)) {
         quality = slow >= 20 ? Math.max(floor, quality - 0.14) : Math.min(limit, quality + 0.07)
         resize(quality)
-        renderer.shadowMap.enabled = quality > 0.68
         slow = smooth = 0
       }
       step(Math.min(0.085, dt))

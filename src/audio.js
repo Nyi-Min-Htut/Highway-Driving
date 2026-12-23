@@ -1,3 +1,4 @@
+import { bytes } from './assets.js'
 import { specs } from './fleet.js'
 // Synthesized layers plus a bundled CC0 combustion recording.
 export class AudioMix {
@@ -17,9 +18,8 @@ export class AudioMix {
       this.master = ctx.createGain()
       this.master.gain.value = 0.42
       this.master.connect(ctx.destination)
-      const data = Uint8Array.from(atob(BAYLINE_FILES['engine.mp3']), (ch) => ch.charCodeAt(0))
       ctx
-        .decodeAudioData(data.buffer)
+        .decodeAudioData(bytes('engine.mp3'))
         .then((buffer) => {
           const source = ctx.createBufferSource(),
             g = ctx.createGain()

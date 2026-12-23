@@ -280,7 +280,7 @@ function plateMaterial(label) {
   )
   return new T.MeshLambertMaterial({ map, emissiveMap: map, emissive: 0x686868 })
 }
-export function vehicleFactory(art, streetCube, rearTexture) {
+export function vehicleFactory(art, streetCube, rearTexture, lightweight) {
   const glow = haloTexture()
   const beam = new T.PlaneGeometry(5.8, 12.4)
   const poolMat = new T.MeshBasicMaterial({
@@ -293,7 +293,6 @@ export function vehicleFactory(art, streetCube, rearTexture) {
   const plateGeo = new T.PlaneGeometry(0.465, 0.134)
   const plates = ['BAYLINE', '6RC 817', '4PY 105', 'METRO', '2SW 127', '5LJ 208'].map(plateMaterial)
   let serial = 0
-  const mobile = matchMedia('(pointer:coarse)').matches
   const library = new Map()
   const platforms = ['supercar', 'family-sedan', 'suv', null, 'muscle-car', 'yellow-taxi', 'hatchback']
   function partsFor(id, base) {
@@ -567,9 +566,9 @@ export function vehicleFactory(art, streetCube, rearTexture) {
             )
           sprite.material.opacity = intensity
         }
-        const far = distance > (mobile ? 22 : 35)
+        const far = distance > (lightweight ? 22 : 35)
         const medium =
-          levels.length === 3 && ((economy && !cockpit) || distance > (mobile ? 5 : 13)) && !car.door
+          levels.length === 3 && ((economy && !cockpit) || distance > (lightweight ? 5 : 13)) && !car.door
         const current = levels[far ? levels.length - 1 : medium ? 1 : 0]
         for (const level of levels) level.root.visible = level === current
         const last = car.dents.at(-1) || null

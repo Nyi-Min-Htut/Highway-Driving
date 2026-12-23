@@ -48,9 +48,9 @@ function init(c, m) {
     track = (m.frontTrack + m.rearTrack) / 2
   const unsprung = clamp(mass * 0.028, 30, 54),
     sprung = mass - 4 * unsprung
-  const hz = m.frequency || 1.5,
+  const hz = Math.max(1.5, m.frequency || 1.6),
     k = sprung * 0.25 * (2 * Math.PI * hz) ** 2
-  const damping = (m.damping || 0.35) * Math.sqrt(k * sprung)
+  const damping = (0.42 + 0.5 * (m.damping || 0.35)) * Math.sqrt(k * sprung)
   const wheels = [-1, 1, -1, 1].map((side, i) => ({
     x: hubPosition(m, i < 2, side).x,
     z: -hubPosition(m, i < 2, side).z,
@@ -113,18 +113,19 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
   }
   for (let j = 0; j < count; j++) {
     let vertical = -down,
-      roll = clamp(-c.yaw * c.v, -13, 13) * sprung * cg,
-      pitch = a.accel * sprung * cg
+      roll = clamp(-c.yaw * c.v, -10, 10) * sprung * cg,
+      pitch = clamp(a.accel, -10, 10) * sprung * cg * 0.76
     for (const w of wheels) {
       const body = a.heave + a.roll * w.x + a.pitch * w.z
       w.compression = clamp(w.y - body, -travel, travel)
       w.velocity = w.dy - a.v - a.dr * w.x - a.dp * w.z
     }
-    for (const [i, w] of wheels.entries()) {
+    for (let i = 0; i < wheels.length; i++) {
+      const w = wheels[i]
       const u = w.compression
       w.spring = k * u
       w.damper = damping * (1 + 0.12 * Math.max(0, 1 - speed)) * w.velocity * (w.velocity < 0 ? 1.18 : 0.89)
-      const antiRoll = (u - wheels[i ^ 1].compression) * k * 0.26
+      const antiRoll = (u - wheels[i ^ 1].compression) * k * 0.55
       const limit = clamp(w.y - a.heave - a.roll * w.x - a.pitch * w.z, -0.28, 0.28) - u
       const force = Math.max(-rest, w.spring + w.damper + antiRoll + limit * 175000)
       w.load = c.air ? 0 : Math.max(0, (mass * 9.81) / 4 + (w.ground - w.y) * 194000 - w.dy * 480)
@@ -141,8 +142,12 @@ export function contacts(c, q, dt, rain, gas, brake, handbrake, sport) {
     a.dr += (roll * step) / (sprung * track ** 2 * 0.23)
     a.dp += (pitch * step) / (sprung * base ** 2 * 0.24)
     a.heave = clamp(a.heave + a.v * step, -0.18, 0.16)
+    // Discard outward speed at the stops so it cannot accumulate during jumps.
+    if ((a.heave === -0.18 && a.v < 0) || (a.heave === 0.16 && a.v > 0)) a.v = 0
     a.roll = clamp(a.roll + a.dr * step, -0.135, 0.135)
     a.pitch = clamp(a.pitch + a.dp * step, -0.115, 0.115)
+    if (a.roll * Math.sign(a.dr) >= 0.135) a.dr = 0
+    if (a.pitch * Math.sign(a.dp) >= 0.115) a.dp = 0
   }
   let thrust = 0,
     braking = 0,

@@ -71,6 +71,11 @@ export function corner(c, dt, grip, rain, sand, handbrake, longitudinal) {
     const rotation = input * Math.sign(c.v) * Math.min(1.85, 34 / Math.max(v, 5))
     target = clamp(requested, -responsiveLimit, responsiveLimit) * (1 - c.drift) + rotation * c.drift
   }
+  if (!handbrake) {
+    // Soften small corrections most, preserving full steering on tight bends.
+    target *= 1 - highway * (0.36 - 0.24 * Math.abs(input))
+    if (!c.physical) target *= 1 - highway * 0.27
+  }
   c.yaw = approach(c.yaw, target, ((handbrake ? 19 : 22 + 9 * highway) * traction) / Math.sqrt(weight), dt)
   c.h = angle(c.h + c.yaw * dt * (c.air ? 0.07 : 1))
   const delta = angle(c.h - c.dir)

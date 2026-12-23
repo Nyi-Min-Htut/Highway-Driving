@@ -163,3 +163,21 @@ test('fast steering changes direction and centers promptly at highway speed', ()
     assert.ok(Math.abs(c.turn) < 0.015 && Math.abs(c.yaw) < 0.04, specs[id].name)
   }
 })
+
+test('Showroom cars limit body movement and settle after a hard accelerating turn', () => {
+  for (const id of showroom) {
+    const c = createCar(0, 0, 0, id, 0)
+    c.v = 20
+    c.yaw = 0.4
+    const sample = () => contacts(c, null, 0.01, 0, 0, false, false, false)
+    const ride = sample()
+    ride.accel = 9
+    for (let i = 0; i < 100; i++) {
+      sample()
+      assert.ok(Math.abs(ride.roll) < 0.095 && Math.abs(ride.pitch) < 0.05, specs[id].name)
+    }
+    c.yaw = ride.accel = 0
+    for (let i = 0; i < 60; i++) sample()
+    assert.ok(Math.abs(ride.roll) < 0.008 && Math.abs(ride.pitch) < 0.002, specs[id].name)
+  }
+})
